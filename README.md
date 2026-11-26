@@ -1,0 +1,36 @@
+# CLASSETS web
+
+The CLASSETS web app and API. People sign up and sign in here (CLASSETS accounts, or
+Clauth for organizations), browse files, manage folders, access and devices, and set the
+owner's cloud storage. The desktop app (`wdonayre/classets`) syncs against this app's API.
+
+> Status: early scaffold. Only the sign-in page renders; nothing is wired yet.
+
+## Stack
+
+- Laravel 12 (PHP 8.4+ locally, 8.5 in production), MySQL in production, SQLite locally
+- React 19 + TypeScript through Inertia, built with Vite
+- CLASSETS design tokens (Astryx Core + brand) in `resources/css/classets.css`
+
+## Develop
+
+```bash
+composer install
+cp .env.example .env && php artisan key:generate
+php artisan migrate
+pnpm install
+pnpm dev            # Vite
+php artisan serve   # http://127.0.0.1:8000
+php artisan test
+```
+
+## Security
+
+- Cloud storage keys, database credentials and sign-in secrets live only in the server's
+  `.env`, never in this repo.
+- Devices never receive storage keys; the API hands out one-file links that expire.
+
+## Contributing
+
+Run `git config core.hooksPath .githooks` after cloning. The hooks keep commits limited to
+the maintainer's account and refuse co-author or generated-by trailers.
