@@ -4,7 +4,11 @@ The CLASSETS web app and API. People sign up and sign in here (CLASSETS accounts
 Clauth for organizations), browse files, manage folders, access and devices, and set the
 owner's cloud storage. The desktop app (`wdonayre/classets`) syncs against this app's API.
 
-> Status: early scaffold. Only the sign-in page renders; nothing is wired yet.
+> Status: working first version. CLASSETS accounts, workspaces, folders with inherited
+> access and travel rules, browser upload/download, versions, trash, thumbnails, people,
+> devices (approve, rules, revoke), activity, storage settings (local stand-in or R2), and
+> the signed sync API (`docs/api.md`). Not built yet: Clauth sign-in for organizations,
+> email confirmation and password reset, direct-sync peer list and relay.
 
 ## Stack
 
