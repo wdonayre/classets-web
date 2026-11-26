@@ -1,0 +1,324 @@
+import { Link, router, usePage } from '@inertiajs/react';
+import { DragEvent, useEffect, useRef, useState } from 'react';
+import Icon from '@/Components/Icon';
+import AppLayout from '@/Layouts/AppLayout';
+import { json } from '@/lib/http';
+import { TRAVEL_BADGE, TRAVEL_LABEL, ago, bytes, ext, when } from '@/lib/format';
+import { uploadFile } from '@/lib/upload';
+import type { SharedProps } from '@/types';
+
+interface FolderInfo { id: number; name: string; path: string; travel: string; travelExplicit: string | null; canEdit: boolean }
+interface FolderCard { id: number; name: string; path: string; travel: string; files: number }
+interface FileCard { id: number; name: string; path: string; size: number; mime: string; version: number; version_id: number; modified_at: string; by: string | null; thumb: string | null }
+interface Details {
+    id: number; name: string; path: string; mime: string | null; size: number | null; key: string | null; thumb: string | null; canEdit: boolean;
+    versions: { id: number; number: number; size: number; modified_at: string; created_at: string; by: string | null; device: string | null; current: boolean; sha256: string }[];
+    devices: { name: string; os: string; kind: string; user: string; state: 'syncs' | 'excluded' | 'companion' }[];
+}
+interface Props extends SharedProps {
+    folder: FolderInfo | null; crumbs: { name: string; path: string }[]; folders: FolderCard[]; files: FileCard[];
+    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number;
+}
+
+type Job = { name: string; progress: number; error?: string };
+
+export default function FilesIndex() {
+    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, auth } = usePage<Props>().props;
+    const [selected, setSelected] = useState<number | null>(null);
+    const [details, setDetails] = useState<Details | null>(null);
+    const [jobs, setJobs] = useState<Job[]>([]);
+    const [over, setOver] = useState(false);
+    const [newFolder, setNewFolder] = useState<string | null>(null);
+    const input = useRef<HTMLInputElement>(null);
+    const canManage = auth?.role === 'owner' || auth?.role === 'admin';
+    const canUpload = !!folder?.canEdit;
+
+    useEffect(() => {
+        setSelected(null);
+        setDetails(null);
+    }, [folder?.path]);
+
+    useEffect(() => {
+        if (selected === null) return;
+        let live = true;
+        json<Details>('GET', `/file/${selected}`).then((d) => live && setDetails(d));
+        return () => {
+            live = false;
+        };
+    }, [selected, files]);
+
+    async function upload(list: FileList | File[]) {
+        if (!folder) return;
+        const arr = Array.from(list);
+        setJobs(arr.map((f) => ({ name: f.name, progress: 0 })));
+        for (let i = 0; i < arr.length; i++) {
+            try {
+                await uploadFile(folder.path, arr[i], (p) => setJobs((js) => js.map((j, k) => (k === i ? { ...j, progress: p } : j))));
+            } catch (e) {
+                setJobs((js) => js.map((j, k) => (k === i ? { ...j, error: (e as Error).message } : j)));
+            }
+        }
+        router.reload({ only: ['files', 'folders', 'storageBytes'] });
+        setTimeout(() => setJobs((js) => js.filter((j) => j.error)), 2500);
+    }
+
+    function onDrop(e: DragEvent) {
+        e.preventDefault();
+        setOver(false);
+        if (canUpload && e.dataTransfer.files.length) upload(e.dataTransfer.files);
+    }
+
+    const aside = details && (
+        <aside className="page-aside" aria-label="File details">
+            <div className="preview">
+                {details.thumb ? <img src={details.thumb} alt="" /> : <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{ext(details.name)}</span>}
+            </div>
+            <div>
+                <h2 className="h2" style={{ wordBreak: 'break-word' }}>{details.name}</h2>
+                <div className="sup">{bytes(details.size)} · {details.versions.length} version{details.versions.length === 1 ? '' : 's'}</div>
+            </div>
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                {details.versions[0] && (
+                    <a className="btn btn-p" href={`/download/${details.versions.find((v) => v.current)?.id ?? details.versions[0].id}`}>
+                        <Icon name="download" size={16} />
+                        Download
+                    </a>
+                )}
+                {details.canEdit && (
+                    <button
+                        type="button"
+                        className="btn btn-d"
+                        onClick={() => router.post(`/file/${details.id}/trash`, {}, { onSuccess: () => setSelected(null) })}
+                    >
+                        <Icon name="trash" size={16} />
+                        Move to Trash
+                    </button>
+                )}
+                <button type="button" className="btn icon-btn" aria-label="Close details" onClick={() => setSelected(null)}>
+                    <Icon name="x" size={16} />
+                </button>
+            </div>
+            <div className="well sup" style={{ lineHeight: '18px' }}>Download opens a one-time link that expires in 10 minutes.</div>
+
+            <section>
+                <div className="eyebrow" style={{ marginBottom: 8 }}>On devices</div>
+                {details.devices.length === 0 ? (
+                    <p className="sup" style={{ margin: 0 }}>No devices yet. Approve one on the Devices page.</p>
+                ) : (
+                    <div className="card list-card">
+                        {details.devices.map((d) => (
+                            <div key={d.name + d.user} className="list-row">
+                                <span style={{ flex: 1 }}>
+                                    {d.name} <span className="sub">· {d.user}</span>
+                                </span>
+                                <span className={`badge ${d.state === 'syncs' ? 'b-ok' : 'b-mute'}`}>
+                                    {d.state === 'syncs' ? 'Syncs' : d.state === 'companion' ? 'Browse only' : 'Excluded'}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <section>
+                <div className="eyebrow" style={{ marginBottom: 8 }}>Versions</div>
+                <div className="stack" style={{ gap: 8 }}>
+                    {details.versions.map((v) => (
+                        <div key={v.id} className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
+                            <span className="mono" style={{ width: 30 }}>v{v.number}</span>
+                            <span style={{ flex: 1 }}>
+                                {when(v.created_at)}
+                                <span className="sup" style={{ display: 'block' }}>
+                                    {v.by ?? 'someone'}{v.device ? ` · from ${v.device}` : ' · web'} · {bytes(v.size)}
+                                </span>
+                            </span>
+                            {v.current ? (
+                                <span className="badge b-ok">Current</span>
+                            ) : (
+                                <span className="row" style={{ gap: 8 }}>
+                                    <a href={`/download/${v.id}`} className="sup">Get</a>
+                                    {details.canEdit && (
+                                        <button type="button" className="link-btn sup" onClick={() => router.post(`/file/${details.id}/restore`, { version_id: v.id })}>
+                                            Restore
+                                        </button>
+                                    )}
+                                </span>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </section>
+
+            {details.key && (
+                <section className="sup">
+                    <div className="eyebrow" style={{ marginBottom: 4 }}>Stored as</div>
+                    <div className="mono" style={{ fontSize: 12, color: 'var(--color-text-primary)', wordBreak: 'break-all' }}>{details.key}</div>
+                    <div>SHA-256 checked on upload</div>
+                </section>
+            )}
+        </aside>
+    );
+
+    return (
+        <AppLayout title={folder?.name ?? 'Files'} aside={aside}>
+            <div className="head-row">
+                <div>
+                    <nav aria-label="Breadcrumb" className="crumbs">
+                        <Link href="/files">All files</Link>
+                        {crumbs.map((c, i) => (
+                            <span key={c.path} className="row" style={{ gap: 6 }}>
+                                <span>/</span>
+                                {i === crumbs.length - 1 ? <span style={{ color: 'var(--color-text-primary)' }}>{c.name}</span> : <Link href={`/files/${c.path}`}>{c.name}</Link>}
+                            </span>
+                        ))}
+                    </nav>
+                    <h1 className="h1" style={{ marginTop: 4 }}>{folder?.name ?? 'All files'}</h1>
+                </div>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                    {(folder ? folder.canEdit : canCreateTop) && (
+                        <button type="button" className="btn" onClick={() => setNewFolder('')}>
+                            <Icon name="folderPlus" size={16} />
+                            New folder
+                        </button>
+                    )}
+                    {canUpload && (
+                        <>
+                            <input ref={input} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+                            <button type="button" className="btn btn-p" onClick={() => input.current?.click()}>
+                                <Icon name="upload" size={16} />
+                                Upload
+                            </button>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {newFolder !== null && (
+                <form
+                    className="card row"
+                    style={{ padding: 12, gap: 8, flexWrap: 'wrap' }}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        router.post('/folders', { parent: folder?.path ?? null, name: newFolder }, { onSuccess: () => setNewFolder(null) });
+                    }}
+                >
+                    <label htmlFor="nf" className="sub">New folder in {folder?.name ?? 'All files'}</label>
+                    <input id="nf" className="inp" autoFocus value={newFolder} onChange={(e) => setNewFolder(e.target.value)} placeholder="Folder name" style={{ flex: '1 1 200px' }} />
+                    <button type="submit" className="btn btn-p" disabled={!newFolder.trim()}>Create</button>
+                    <button type="button" className="btn" onClick={() => setNewFolder(null)}>Cancel</button>
+                </form>
+            )}
+
+            {folder && (
+                <div className="well row" style={{ flexWrap: 'wrap', padding: '12px 14px' }}>
+                    <Icon name="shield" />
+                    <span className="sub" style={{ flex: '1 1 300px' }}>
+                        <span className={`badge ${TRAVEL_BADGE[folder.travel]}`} style={{ marginRight: 8 }}>{TRAVEL_LABEL[folder.travel]}</span>
+                        {folder.travel === 'hidden' || folder.travel === 'web_only'
+                            ? 'Never copied to devices.'
+                            : `Syncs to ${deviceSummary.syncing} of ${deviceSummary.total} device${deviceSummary.total === 1 ? '' : 's'}.`}
+                        {!folder.canEdit && ' You can view and download here, but not change files.'}
+                    </span>
+                    {canManage && (
+                        <label className="row sup" style={{ gap: 6 }} htmlFor="travel">
+                            How it travels
+                            <select
+                                id="travel"
+                                className="sel"
+                                value={folder.travelExplicit ?? ''}
+                                onChange={(e) => router.post(`/folders/${folder.id}/travel`, { travel: e.target.value || null }, { preserveScroll: true })}
+                            >
+                                <option value="">Same as parent</option>
+                                {Object.entries(TRAVEL_LABEL).map(([k, v]) => (
+                                    <option key={k} value={k}>{v}</option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
+                </div>
+            )}
+
+            {jobs.length > 0 && (
+                <div className="card progress" style={{ padding: 12 }} aria-live="polite">
+                    {jobs.map((j) => (
+                        <div key={j.name} className="row" style={{ gap: 10 }}>
+                            <span style={{ flex: '0 1 220px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{j.name}</span>
+                            {j.error ? <span className="err">{j.error}</span> : (
+                                <span className="bar" style={{ flex: 1 }}>
+                                    <span style={{ width: `${Math.round(j.progress * 100)}%`, background: 'var(--color-info)' }} />
+                                </span>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+
+            {folders.length > 0 && (
+                <>
+                    <div className="eyebrow">Folders</div>
+                    <div className="grid-folders">
+                        {folders.map((f) => (
+                            <Link key={f.id} href={`/files/${f.path}`} className="card folder-card">
+                                <Icon name="folder" />
+                                <span style={{ flex: 1, minWidth: 0 }}>
+                                    <span className="h3" style={{ display: 'block' }}>{f.name}</span>
+                                    <span className="sup">
+                                        {f.files} file{f.files === 1 ? '' : 's'}
+                                        {f.travel !== 'cloud_direct' && ` · ${TRAVEL_LABEL[f.travel]}`}
+                                    </span>
+                                </span>
+                            </Link>
+                        ))}
+                    </div>
+                </>
+            )}
+
+            {folder && (
+                <div
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        if (canUpload) setOver(true);
+                    }}
+                    onDragLeave={() => setOver(false)}
+                    onDrop={onDrop}
+                    className="stack"
+                >
+                    <div className="row" style={{ gap: 8 }}>
+                        <span className="eyebrow">Files</span>
+                        <span className="sup">· previews come from this server, not from storage</span>
+                    </div>
+                    {files.length === 0 ? (
+                        <div className={`drop ${over ? 'over' : ''}`}>
+                            {canUpload ? 'Drop files here, or use Upload.' : 'No files here yet.'}
+                        </div>
+                    ) : (
+                        <>
+                            {canUpload && <div className={`drop ${over ? 'over' : ''}`} style={{ padding: 10 }}>Drop files anywhere here to upload</div>}
+                            <div className="grid-files">
+                                {files.map((f) => (
+                                    <button key={f.id} type="button" className={`card file-card ${selected === f.id ? 'on' : ''}`} onClick={() => setSelected(f.id)} aria-label={f.name}>
+                                        <div className="file-thumb">
+                                            {f.thumb ? <img src={f.thumb} alt="" loading="lazy" /> : <span className="mono" style={{ fontWeight: 600 }}>{ext(f.name)}</span>}
+                                        </div>
+                                        <div className="file-meta">
+                                            <div className="file-name">{f.name}</div>
+                                            <div className="sup">{bytes(f.size)} · {ago(f.modified_at)}</div>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
+
+            {!folder && folders.length === 0 && (
+                <div className="card empty">
+                    {canCreateTop ? 'Create your first folder to start.' : 'Nothing is shared with you yet. Ask an owner or admin for access.'}
+                </div>
+            )}
+
+            <p className="sup" style={{ margin: 0 }}>{bytes(storageBytes)} stored in this workspace.</p>
+        </AppLayout>
+    );
+}

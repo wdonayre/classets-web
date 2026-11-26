@@ -1,11 +1,12 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import Icon from '@/Components/Icon';
 import Mark from '@/Components/Mark';
+import type { SharedProps } from '@/types';
 
-/**
- * Sign-in screen from the mockup. The form is not wired yet: CLASSETS accounts and
- * "Continue with Clauth" arrive in Sprint 1.
- */
 export default function SignIn() {
+    const { clauthEnabled } = usePage<SharedProps>().props;
+    const form = useForm({ email: '', password: '', remember: true });
+
     return (
         <>
             <Head title="Sign in" />
@@ -27,10 +28,13 @@ export default function SignIn() {
                     <section className="auth-card" aria-labelledby="signin-title">
                         <h2 id="signin-title" className="h1">Sign in</h2>
 
-                        <button type="button" className="btn btn-lg" disabled>
+                        <button type="button" className="btn btn-lg" disabled={!clauthEnabled} title={clauthEnabled ? '' : 'Clauth is not set up on this server yet'}>
+                            <Icon name="key" />
                             Continue with Clauth
                         </button>
-                        <p className="sup">For teams and companies that sign in through their organization.</p>
+                        <p className="sup">
+                            {clauthEnabled ? 'For teams and companies that sign in through their organization.' : 'Clauth sign-in is not set up on this server yet.'}
+                        </p>
 
                         <div className="divider" aria-hidden="true">
                             <span />
@@ -38,21 +42,34 @@ export default function SignIn() {
                             <span />
                         </div>
 
-                        <form className="stack" onSubmit={(e) => e.preventDefault()}>
+                        <form
+                            className="stack"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                form.post('/sign-in', { onFinish: () => form.reset('password') });
+                            }}
+                        >
                             <label className="lbl" htmlFor="email">
                                 Email
-                                <input id="email" className="inp" type="email" autoComplete="email" />
+                                <input id="email" className="inp" type="email" autoComplete="email" required value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
                             </label>
+                            {form.errors.email && <p className="err">{form.errors.email}</p>}
                             <label className="lbl" htmlFor="password">
                                 Password
-                                <input id="password" className="inp" type="password" autoComplete="current-password" />
+                                <input id="password" className="inp" type="password" autoComplete="current-password" required value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} />
                             </label>
-                            <button type="submit" className="btn btn-p btn-lg" disabled>
-                                Sign in
+                            <label className="row" htmlFor="remember" style={{ gap: 8 }}>
+                                <input id="remember" type="checkbox" checked={form.data.remember} onChange={(e) => form.setData('remember', e.target.checked)} />
+                                Keep me signed in on this browser
+                            </label>
+                            <button type="submit" className="btn btn-p btn-lg" disabled={form.processing}>
+                                {form.processing ? 'Signing in…' : 'Sign in'}
                             </button>
                         </form>
 
-                        <p className="sup">Sign-in opens in Sprint 1. This page only proves the web app runs.</p>
+                        <p className="sub" style={{ textAlign: 'center', margin: 0 }}>
+                            New here? <Link href="/sign-up" style={{ fontWeight: 600 }}>Create an account</Link>
+                        </p>
                     </section>
                 </main>
             </div>
