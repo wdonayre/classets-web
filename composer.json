@@ -6,6 +6,7 @@
     "keywords": ["classets", "file-sync"],
     "require": {
         "php": "^8.4",
+        "aws/aws-sdk-php": "^3.408",
         "inertiajs/inertia-laravel": "^3.8",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1"

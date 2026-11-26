@@ -1,6 +1,65 @@
 <?php
 
+use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\ApproveController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DevicesController;
+use App\Http\Controllers\FilesController;
+use App\Http\Controllers\LocalBlobController;
+use App\Http\Controllers\PeopleController;
+use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', fn () => Inertia::render('Auth/SignIn'))->name('home');
+Route::get('/', fn () => redirect(auth()->check() ? '/files' : '/sign-in'))->name('home');
+
+Route::middleware('guest')->group(function () {
+    Route::get('/sign-in', [AuthController::class, 'showSignIn'])->name('login');
+    Route::post('/sign-in', [AuthController::class, 'signIn'])->middleware('throttle:10,1');
+    Route::get('/sign-up', [AuthController::class, 'showSignUp'])->name('register');
+    Route::post('/sign-up', [AuthController::class, 'signUp'])->middleware('throttle:10,1');
+});
+
+// Device approval page: guests are sent to sign in and brought back.
+Route::get('/approve', [ApproveController::class, 'show'])->middleware('auth')->name('approve');
+
+Route::middleware('auth')->group(function () {
+    Route::post('/sign-out', [AuthController::class, 'signOut'])->name('logout');
+    Route::post('/workspace/{workspace}', [SettingsController::class, 'switchWorkspace']);
+
+    Route::get('/files/{path?}', [FilesController::class, 'index'])->where('path', '.*')->name('files');
+    Route::get('/file/{file}', [FilesController::class, 'details']);
+    Route::post('/web-upload/intent', [FilesController::class, 'uploadIntent']);
+    Route::post('/web-upload/commit', [FilesController::class, 'uploadCommit']);
+    Route::get('/download/{version}', [FilesController::class, 'download'])->name('download');
+    Route::post('/file/{file}/trash', [FilesController::class, 'trash']);
+    Route::post('/file/{file}/restore', [FilesController::class, 'restore']);
+    Route::post('/folders', [FilesController::class, 'createFolder']);
+    Route::post('/folders/{folder}/travel', [FilesController::class, 'setTravel']);
+    Route::get('/trash', [FilesController::class, 'trashIndex']);
+
+    Route::post('/approve', [ApproveController::class, 'decide']);
+
+    Route::get('/devices', [DevicesController::class, 'index']);
+    Route::post('/devices/{device}/revoke', [DevicesController::class, 'revoke']);
+    Route::post('/devices/{device}/rules', [DevicesController::class, 'rules']);
+    Route::post('/pairings/{code}/approve', [DevicesController::class, 'approvePending']);
+    Route::post('/pairings/{code}/deny', [DevicesController::class, 'denyPending']);
+
+    Route::get('/people', [PeopleController::class, 'index']);
+    Route::post('/people/invite', [PeopleController::class, 'invite']);
+    Route::post('/people/{user}/role', [PeopleController::class, 'role']);
+    Route::post('/people/{user}/remove', [PeopleController::class, 'remove']);
+    Route::post('/access', [PeopleController::class, 'access']);
+
+    Route::get('/activity', [ActivityController::class, 'index']);
+
+    Route::get('/settings', [SettingsController::class, 'index']);
+    Route::post('/settings/workspace', [SettingsController::class, 'workspace']);
+    Route::post('/settings/storage', [SettingsController::class, 'storage']);
+    Route::post('/settings/storage/test', [SettingsController::class, 'testStorage']);
+});
+
+// Local storage stand-in: signed, expiring, one-object links (see LocalBlobStore).
+Route::put('/blob/put', [LocalBlobController::class, 'put'])->middleware('signed')->name('blob.put');
+Route::get('/blob/get', [LocalBlobController::class, 'get'])->middleware('signed')->name('blob.get');
+Route::get('/thumb/{blob}', [LocalBlobController::class, 'thumb'])->middleware('signed')->name('thumbs.show');

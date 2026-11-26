@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Storage;
+
+/** Where file bytes live. Devices and browsers only ever get one-file, expiring links. */
+interface BlobStore
+{
+    /** @return array{url:string, method:string, headers:array<string,string>} */
+    public function uploadLink(string $key, int $size, string $mime, int $ttl): array;
+
+    public function downloadLink(string $key, string $filename, int $ttl): string;
+
+    /** Size in bytes, or null when the object does not exist. */
+    public function size(string $key): ?int;
+
+    /** SHA-256 hex of the stored object, or null when the driver cannot compute it cheaply. */
+    public function sha256(string $key): ?string;
+
+    /** Read the object (for thumbnails). Returns a stream resource or null. */
+    public function read(string $key);
+
+    public function delete(string $key): void;
+
+    /** Quick round trip (write, read, delete) to check credentials. Returns an error message or null. */
+    public function test(): ?string;
+}
