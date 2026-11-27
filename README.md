@@ -21,12 +21,24 @@ owner's cloud storage. The desktop app (`wdonayre/classets`) syncs against this 
 ```bash
 composer install
 cp .env.example .env && php artisan key:generate
-php artisan migrate
+php artisan migrate --seed   # adds the local test accounts below
 pnpm install
 pnpm dev            # Vite
 php artisan serve   # http://127.0.0.1:8000
 php artisan test
 ```
+
+### Test accounts (local only)
+
+`php artisan db:seed` (or `migrate:fresh --seed`) creates two accounts in a "Test workspace":
+
+| Email | Role |
+|---|---|
+| `owner@classets.test` | Owner |
+| `member@classets.test` | Member, view only on Photos |
+
+Both use the password `classets-test`, or `CLASSETS_DEMO_PASSWORD` from `.env` if set.
+The seeder refuses to run when `APP_ENV=production`.
 
 ## Security
 
