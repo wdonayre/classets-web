@@ -7,6 +7,7 @@ use App\Models\Activity;
 use App\Models\Blob;
 use App\Models\Workspace;
 use App\Storage\StorageManager;
+use App\Storage\StorageNotSet;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -30,6 +31,7 @@ class SettingsController extends Controller
                 'access_key_id' => isset($cfg['access_key_id']) ? substr($cfg['access_key_id'], 0, 6).'…' : '',
                 'has_secret' => ! empty($cfg['secret_access_key']),
             ],
+            'localAllowed' => StorageManager::localAllowed(),
             'usage' => [
                 'bytes' => $bytes,
                 'files' => Blob::where('workspace_id', $ws->id)->count(),
@@ -60,7 +62,7 @@ class SettingsController extends Controller
     {
         $ws = $this->requireOwner($r);
         $data = $r->validate([
-            'driver' => 'required|in:local,r2',
+            'driver' => StorageManager::localAllowed() ? 'required|in:local,r2' : 'required|in:r2',
             'account_id' => 'required_if:driver,r2|nullable|string|max:64',
             'bucket' => 'required_if:driver,r2|nullable|string|max:63',
             'access_key_id' => 'nullable|string|max:128',
@@ -89,7 +91,11 @@ class SettingsController extends Controller
     public function testStorage(Request $r)
     {
         $ws = $this->requireOwner($r);
-        $error = StorageManager::for($ws)->test();
+        try {
+            $error = StorageManager::for($ws)->test();
+        } catch (StorageNotSet $e) {
+            $error = $e->getMessage();
+        }
         Activity::record($ws, 'storage.tested', $ws->storage_driver, ['ok' => $error === null]);
 
         return back()->with($error ? 'error' : 'success', $error ?? 'Connection works: wrote, read and deleted a test file.');

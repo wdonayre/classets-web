@@ -11,6 +11,8 @@ use App\Models\FileVersion;
 use App\Models\Folder;
 use App\Services\Access;
 use App\Services\AccessDenied;
+use App\Storage\StorageManager;
+use App\Storage\StorageNotSet;
 use App\Services\Conflict;
 use App\Services\FileService;
 use App\Services\Mismatch;
@@ -80,6 +82,8 @@ class FilesController extends Controller
             'deviceSummary' => ['syncing' => $syncing, 'total' => $devices->count()],
             'canCreateTop' => $user->canManage($ws),
             'storageBytes' => (int) Blob::where('workspace_id', $ws->id)->sum('size'),
+            'storageReady' => StorageManager::localAllowed()
+                || ($ws->storage_driver === 'r2' && ! empty(($ws->storage_config ?? [])['bucket'])),
         ]);
     }
 
@@ -125,6 +129,8 @@ class FilesController extends Controller
                 (int) $data['size'], $data['modified_at'] ?? null, $data['base_version_id'] ?? null, $data['mime'] ?? null));
         } catch (Conflict $e) {
             return response()->json(['error' => 'conflict', 'current_version_id' => $e->currentVersionId], 409);
+        } catch (StorageNotSet $e) {
+            return response()->json(['error' => 'storage_not_set', 'message' => $e->getMessage()], 403);
         } catch (AccessDenied $e) {
             return response()->json(['error' => 'forbidden', 'message' => $e->getMessage()], 403);
         } catch (InvalidArgumentException $e) {

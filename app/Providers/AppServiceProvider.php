@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +23,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($proxies = config('classets.trusted_proxies')) {
+            TrustProxies::at($proxies);
+        }
+
         // Each limit counts on its own. A plain `throttle:N,1` shares one counter per IP across
         // every route, so a device polling for approval used up the sign-in allowance for
         // everyone behind the same address.

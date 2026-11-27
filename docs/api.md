@@ -94,6 +94,9 @@ The device wants to upload a new or changed file.
   `base_version_id`. Keep both: rename the local file to
   `{name} (conflict {DEVICE} {YYYY-MM-DD}){.ext}` and upload it as a new file.
 - `403 {"error":"forbidden"}` — no edit access to that folder.
+- `403 {"error":"storage_not_set"}` — the workspace has no cloud storage yet and this
+  server does not keep files itself (`CLASSETS_LOCAL_STORAGE=false`); retry after the owner
+  connects R2.
 - `422` — bad path (must sit inside a listed folder; no `..`, no leading `/`).
 
 ### `POST /files/commit` `{ "upload_id": "<uuid>" }`

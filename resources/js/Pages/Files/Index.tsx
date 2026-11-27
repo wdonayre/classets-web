@@ -17,13 +17,13 @@ interface Details {
 }
 interface Props extends SharedProps {
     folder: FolderInfo | null; crumbs: { name: string; path: string }[]; folders: FolderCard[]; files: FileCard[];
-    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number;
+    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number; storageReady: boolean;
 }
 
 type Job = { name: string; progress: number; error?: string };
 
 export default function FilesIndex() {
-    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, auth } = usePage<Props>().props;
+    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, storageReady, auth } = usePage<Props>().props;
     const [selected, setSelected] = useState<number | null>(null);
     const [details, setDetails] = useState<Details | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
@@ -31,7 +31,7 @@ export default function FilesIndex() {
     const [newFolder, setNewFolder] = useState<string | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const canManage = auth?.role === 'owner' || auth?.role === 'admin';
-    const canUpload = !!folder?.canEdit;
+    const canUpload = !!folder?.canEdit && storageReady;
 
     useEffect(() => {
         setSelected(null);
@@ -195,6 +195,17 @@ export default function FilesIndex() {
                     )}
                 </div>
             </div>
+
+            {!storageReady && (
+                <div className="card card-pad row" role="status" style={{ gap: 10 }}>
+                    <Icon name="shield" size={16} />
+                    <span style={{ flex: 1 }}>
+                        {auth?.role === 'owner'
+                            ? <>Connect your Cloudflare R2 bucket to start uploading. <Link href="/settings">Open Settings</Link></>
+                            : 'Uploads open once the owner connects cloud storage.'}
+                    </span>
+                </div>
+            )}
 
             {newFolder !== null && (
                 <form

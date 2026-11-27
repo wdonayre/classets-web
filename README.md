@@ -40,6 +40,18 @@ php artisan test
 Both use the password `classets-test`, or `CLASSETS_DEMO_PASSWORD` from `.env` if set.
 The seeder refuses to run when `APP_ENV=production`.
 
+## Production
+
+Releases are tags: pushing `v1.2.3` makes the server's autodeploy job build that tag
+(`composer install --no-dev`, `pnpm build`), back up the database, and hand the archive to
+`deploy/deploy.sh`, which unpacks it under `releases/`, links `shared/.env` and
+`shared/storage`, migrates and switches `current`. The web server serves `current/public`.
+Roll back with `deploy.sh --base <site dir> --tag <older tag>`.
+
+Production `.env` needs at least: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`,
+MySQL `DB_*`, `CLASSETS_LOCAL_STORAGE=false` (each workspace brings its own R2 bucket) and
+`TRUSTED_PROXIES` when behind a proxy.
+
 ## Security
 
 - Cloud storage keys, database credentials and sign-in secrets live only in the server's

@@ -6,14 +6,16 @@ import type { SharedProps } from '@/types';
 interface Props extends SharedProps {
     workspace: { id: number; name: string; kind: string; clauth_org: string | null; clauth_domain: string | null; require_clauth: boolean };
     storage: { driver: 'local' | 'r2'; account_id: string; bucket: string; access_key_id: string; has_secret: boolean };
+    localAllowed: boolean;
     usage: { bytes: number; files: number; estimate_usd: number };
     isOwner: boolean;
 }
 
 export default function Settings() {
-    const { workspace, storage, usage, isOwner, clauthEnabled } = usePage<Props>().props;
+    const { workspace, storage, localAllowed, usage, isOwner, clauthEnabled } = usePage<Props>().props;
+    const r2Ready = storage.driver === 'r2' && storage.bucket !== '';
     const ws = useForm({ name: workspace.name, kind: workspace.kind, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
-    const st = useForm({ driver: storage.driver, account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
+    const st = useForm({ driver: localAllowed ? storage.driver : 'r2', account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
 
     return (
         <AppLayout title="Settings">
@@ -26,7 +28,7 @@ export default function Settings() {
                 <section className="card card-pad" aria-labelledby="st-h">
                     <div className="row">
                         <h2 id="st-h" className="h2" style={{ flex: 1 }}>Storage</h2>
-                        <span className={`badge ${storage.driver === 'r2' ? 'b-ok' : 'b-mute'}`}>{storage.driver === 'r2' ? 'Cloudflare R2' : 'Local (testing)'}</span>
+                        <span className={`badge ${r2Ready ? 'b-ok' : 'b-mute'}`}>{r2Ready ? 'Cloudflare R2' : localAllowed ? 'Local (testing)' : 'Not set up'}</span>
                     </div>
                     <form
                         className="stack"
@@ -36,10 +38,14 @@ export default function Settings() {
                         }}
                     >
                         <fieldset disabled={!isOwner} style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                            <div className="seg" role="group" aria-label="Storage driver">
-                                <button type="button" className={st.data.driver === 'local' ? 'on' : ''} onClick={() => st.setData('driver', 'local')}>Local on this server</button>
-                                <button type="button" className={st.data.driver === 'r2' ? 'on' : ''} onClick={() => st.setData('driver', 'r2')}>Cloudflare R2</button>
-                            </div>
+                            {localAllowed ? (
+                                <div className="seg" role="group" aria-label="Storage driver">
+                                    <button type="button" className={st.data.driver === 'local' ? 'on' : ''} onClick={() => st.setData('driver', 'local')}>Local on this server</button>
+                                    <button type="button" className={st.data.driver === 'r2' ? 'on' : ''} onClick={() => st.setData('driver', 'r2')}>Cloudflare R2</button>
+                                </div>
+                            ) : (
+                                !r2Ready && <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files live in your own Cloudflare R2 bucket. Connect one to start uploading; until then nobody in this workspace can add files.</p>
+                            )}
                             {st.data.driver === 'local' ? (
                                 <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are kept on this server and handed out through the same expiring one-file links R2 would use. Good for testing; switch to R2 for real use.</p>
                             ) : (
