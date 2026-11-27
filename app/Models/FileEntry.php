@@ -13,6 +13,11 @@ class FileEntry extends Model
 
     protected $fillable = ['workspace_id', 'folder_id', 'name', 'path', 'current_version_id', 'trashed_at'];
 
+    protected static function booted(): void
+    {
+        static::saving(fn (self $m) => $m->path_hash = hash('sha256', (string) $m->path));
+    }
+
     protected function casts(): array
     {
         return ['trashed_at' => 'datetime'];

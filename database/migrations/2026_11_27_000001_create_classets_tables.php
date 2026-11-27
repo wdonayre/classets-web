@@ -53,9 +53,11 @@ return new class extends Migration
             $t->foreignId('parent_id')->nullable()->constrained('folders')->cascadeOnDelete();
             $t->string('name');
             $t->string('path', 1024);
+            // sha256(path), set by the model: a unique index on the path itself is too long for MySQL.
+            $t->char('path_hash', 64);
             $t->string('travel')->nullable(); // null = inherit; cloud_direct | direct_only | web_only | hidden
             $t->timestamps();
-            $t->unique(['workspace_id', 'path']);
+            $t->unique(['workspace_id', 'path_hash']);
         });
 
         Schema::create('folder_access', function (Blueprint $t) {
@@ -102,10 +104,11 @@ return new class extends Migration
             $t->foreignId('folder_id')->constrained()->cascadeOnDelete();
             $t->string('name');
             $t->string('path', 1024);
+            $t->char('path_hash', 64); // sha256(path), set by the model
             $t->unsignedBigInteger('current_version_id')->nullable();
             $t->timestamp('trashed_at')->nullable();
             $t->timestamps();
-            $t->unique(['workspace_id', 'path']);
+            $t->unique(['workspace_id', 'path_hash']);
         });
 
         Schema::create('file_versions', function (Blueprint $t) {

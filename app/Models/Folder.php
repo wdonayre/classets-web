@@ -12,6 +12,11 @@ class Folder extends Model
 
     protected $fillable = ['workspace_id', 'parent_id', 'name', 'path', 'travel'];
 
+    protected static function booted(): void
+    {
+        static::saving(fn (self $m) => $m->path_hash = hash('sha256', (string) $m->path));
+    }
+
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Folder::class, 'parent_id');
