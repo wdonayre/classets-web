@@ -271,18 +271,48 @@ class SyncController extends Controller
         return response()->json(['pairings' => $rows]);
     }
 
+    /**
+     * A code an owner/admin can act on from a phone: a member's request in this workspace, or a
+     * fresh code shown on a device in front of them (it then joins this workspace as theirs).
+     */
+    private function actionablePairing(Device $d, string $code): ?Pairing
+    {
+        $p = Pairing::where('user_code', Pairings::normalizeCode($code))
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('status', 'requested')->where('workspace_id', $d->workspace_id))
+                ->orWhere(fn ($q) => $q->where('status', 'pending')->whereNull('workspace_id')))
+            ->first();
+
+        return $p && ! $p->isExpired() ? $p : null;
+    }
+
+    /** Shows which device a typed code belongs to, so the person can check before approving. */
+    public function lookupPairing(Request $r, string $code): JsonResponse
+    {
+        $d = $this->device($r);
+        if (! $d->user->canManage($d->workspace)) {
+            return response()->json(['error' => 'forbidden'], 403);
+        }
+        $p = $this->actionablePairing($d, $code);
+        if (! $p) {
+            return response()->json(['error' => 'not_found'], 404);
+        }
+
+        return response()->json(['user_code' => $p->user_code, 'name' => $p->name, 'os' => $p->os, 'kind' => $p->kind,
+            'requested_by' => $p->user?->name, 'created_at' => $p->created_at->toIso8601ZuluString()]);
+    }
+
     public function approvePairing(Request $r, string $code): JsonResponse
     {
         $d = $this->device($r);
         if (! $d->user->canManage($d->workspace)) {
             return response()->json(['error' => 'forbidden'], 403);
         }
-        $p = Pairing::where('user_code', Pairings::normalizeCode($code))->where('workspace_id', $d->workspace_id)
-            ->where('status', 'requested')->first();
-        if (! $p || $p->isExpired()) {
+        $p = $this->actionablePairing($d, $code);
+        if (! $p) {
             return response()->json(['error' => 'not_found'], 404);
         }
-        $device = $this->pairings->approve($p, $d->workspace, $d->user, $p->user);
+        $owner = $p->status === 'requested' && $p->user ? $p->user : $d->user;
+        $device = $this->pairings->approve($p, $d->workspace, $d->user, $owner);
         Activity::record($d->workspace, 'device.approved_from_phone', $device->name, [], $d->user, $d);
 
         return response()->json(['device_id' => $device->id]);

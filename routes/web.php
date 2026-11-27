@@ -14,9 +14,9 @@ Route::get('/', fn () => redirect(auth()->check() ? '/files' : '/sign-in'))->nam
 
 Route::middleware('guest')->group(function () {
     Route::get('/sign-in', [AuthController::class, 'showSignIn'])->name('login');
-    Route::post('/sign-in', [AuthController::class, 'signIn'])->middleware('throttle:10,1');
+    Route::post('/sign-in', [AuthController::class, 'signIn'])->middleware('throttle:sign-in');
     Route::get('/sign-up', [AuthController::class, 'showSignUp'])->name('register');
-    Route::post('/sign-up', [AuthController::class, 'signUp'])->middleware('throttle:10,1');
+    Route::post('/sign-up', [AuthController::class, 'signUp'])->middleware('throttle:sign-up');
 });
 
 // Device approval page: guests are sent to sign in and brought back.

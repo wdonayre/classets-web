@@ -39,7 +39,10 @@ export default function FilesIndex() {
     }, [folder?.path]);
 
     useEffect(() => {
-        if (selected === null) return;
+        if (selected === null) {
+            setDetails(null);
+            return;
+        }
         let live = true;
         json<Details>('GET', `/file/${selected}`).then((d) => live && setDetails(d));
         return () => {

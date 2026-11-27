@@ -6,12 +6,10 @@ use Illuminate\Support\Facades\Route;
 
 // Prefix /api/v1 (bootstrap/app.php). Contract: docs/api.md.
 
-Route::middleware('throttle:30,1')->group(function () {
-    Route::post('/pair/start', [SyncController::class, 'pairStart']);
-    Route::post('/pair/poll', [SyncController::class, 'pairPoll'])->withoutMiddleware('throttle:30,1')->middleware('throttle:120,1');
-});
+Route::post('/pair/start', [SyncController::class, 'pairStart'])->middleware('throttle:pair-start');
+Route::post('/pair/poll', [SyncController::class, 'pairPoll'])->middleware('throttle:pair-poll');
 
-Route::middleware([DeviceAuth::class, 'throttle:600,1'])->group(function () {
+Route::middleware([DeviceAuth::class, 'throttle:device'])->group(function () {
     Route::get('/me', [SyncController::class, 'me']);
     Route::get('/folders', [SyncController::class, 'folders']);
     Route::get('/changes', [SyncController::class, 'changes']);
@@ -22,6 +20,7 @@ Route::middleware([DeviceAuth::class, 'throttle:600,1'])->group(function () {
     Route::post('/heartbeat', [SyncController::class, 'heartbeat']);
     Route::get('/browse', [SyncController::class, 'browse']);
     Route::get('/pairings/pending', [SyncController::class, 'pendingPairings']);
+    Route::get('/pairings/{code}', [SyncController::class, 'lookupPairing']);
     Route::post('/pairings/{code}/approve', [SyncController::class, 'approvePairing']);
     Route::post('/pairings/{code}/deny', [SyncController::class, 'denyPairing']);
 });

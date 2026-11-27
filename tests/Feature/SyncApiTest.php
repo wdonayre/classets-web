@@ -76,6 +76,32 @@ class SyncApiTest extends TestCase
         auth()->logout();
     }
 
+    public function test_owner_approves_a_typed_code_from_the_phone(): void
+    {
+        $owner = $this->owner();
+        $this->pairAs($owner); // this device stands in for the owner's phone
+
+        $laptop = sodium_crypto_sign_keypair();
+        $start = $this->postJson('/api/v1/pair/start', [
+            'name' => 'TEST-LAPTOP', 'os' => 'macos', 'app_version' => '0.1.0',
+            'public_key' => base64_encode(sodium_crypto_sign_publickey($laptop)),
+        ])->assertCreated()->json();
+        $code = strtolower(str_replace('-', '', $start['user_code']));
+
+        $this->signed('GET', '/api/v1/pairings/'.$code)->assertOk()
+            ->assertJsonPath('name', 'TEST-LAPTOP')->assertJsonPath('os', 'macos');
+        $this->signed('GET', '/api/v1/pairings/ZZZZ-ZZZZ')->assertNotFound();
+        $this->signed('POST', '/api/v1/pairings/'.$code.'/approve')->assertOk();
+
+        $poll = $this->postJson('/api/v1/pair/poll', ['pairing_id' => $start['pairing_id']])->assertOk()->json();
+        $this->assertSame('approved', $poll['status']);
+        $device = \App\Models\Device::find($poll['device_id']);
+        $this->assertSame($owner->id, $device->user_id);
+        $this->assertSame($owner->workspace()->id, $device->workspace_id);
+        // Already used: the code can't be looked up or approved again.
+        $this->signed('GET', '/api/v1/pairings/'.$code)->assertNotFound();
+    }
+
     public function test_full_device_round_trip(): void
     {
         $owner = $this->owner();
