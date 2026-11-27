@@ -67,7 +67,7 @@ export default function People() {
                                         )}
                                     </td>
                                     <td className="td">{m.devices}</td>
-                                    <td className="td sub">{m.source === 'clauth' ? 'Clauth' : 'CLASSETS account'}</td>
+                                    <td className="td sub">{m.source === 'clauth' ? 'Clauth' : 'Classets account'}</td>
                                     <td className="td" style={{ textAlign: 'right' }}>
                                         {canManage && m.role !== 'owner' && (
                                             <button type="button" className="btn btn-d" onClick={() => router.post(`/people/${m.id}/remove`, {}, { preserveScroll: true })}>Remove</button>

@@ -138,7 +138,7 @@ export default function DevicesIndex() {
 
             {devices.length === 0 ? (
                 <div className="card empty">
-                    No devices yet. Install the CLASSETS app on a computer or phone and sign in; it shows a code you approve here.
+                    No devices yet. Install the Classets app on a computer or phone and sign in; it shows a code you approve here.
                 </div>
             ) : (
                 <div className="card tbl-wrap">

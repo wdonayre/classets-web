@@ -1,10 +1,10 @@
-# CLASSETS web
+# Classets web
 
-The CLASSETS web app and API. People sign up and sign in here (CLASSETS accounts, or
+The Classets web app and API. People sign up and sign in here (Classets accounts, or
 Clauth for organizations), browse files, manage folders, access and devices, and set the
 owner's cloud storage. The desktop app (`wdonayre/classets`) syncs against this app's API.
 
-> Status: working first version. CLASSETS accounts, workspaces, folders with inherited
+> Status: working first version. Classets accounts, workspaces, folders with inherited
 > access and travel rules, browser upload/download, versions, trash, thumbnails, people,
 > devices (approve, rules, revoke), activity, storage settings (local stand-in or R2), and
 > the signed sync API (`docs/api.md`). Not built yet: Clauth sign-in for organizations,
@@ -14,7 +14,7 @@ owner's cloud storage. The desktop app (`wdonayre/classets`) syncs against this 
 
 - Laravel 12 (PHP 8.4+ locally, 8.5 in production), MySQL in production, SQLite locally
 - React 19 + TypeScript through Inertia, built with Vite
-- CLASSETS design tokens (Astryx Core + brand) in `resources/css/classets.css`
+- Classets design tokens (Astryx Core + brand) in `resources/css/classets.css`
 
 ## Develop
 

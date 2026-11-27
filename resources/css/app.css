@@ -1,4 +1,4 @@
-/* CLASSETS web styles. Tokens and base classes come from the brand kit (Astryx Core + brand). */
+/* Classets web styles. Tokens and base classes come from the brand kit (Astryx Core + brand). */
 @import './classets.css';
 
 .display { margin: 0; font-size: 42px; line-height: 52px; font-weight: 400; letter-spacing: -0.02em; max-width: 460px; }

@@ -14,7 +14,7 @@ export default function SignIn() {
                 <div className="auth-intro">
                     <div className="brand">
                         <Mark size={32} />
-                        <span className="word">CLASSETS</span>
+                        <span className="word">Classets</span>
                     </div>
                     <h1 className="display">Your files, on every device you trust.</h1>
                     <ul className="sub auth-points">
@@ -38,7 +38,7 @@ export default function SignIn() {
 
                         <div className="divider" aria-hidden="true">
                             <span />
-                            <span className="sup">or with your CLASSETS account</span>
+                            <span className="sup">or with your Classets account</span>
                             <span />
                         </div>
 

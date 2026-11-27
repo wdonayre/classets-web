@@ -49,7 +49,7 @@ class PeopleController extends Controller
 
         return back()->with('success', $result === 'added'
             ? "{$data['email']} was added to {$ws->name}."
-            : "Invite saved. {$data['email']} joins as soon as they create a CLASSETS account with that email.");
+            : "Invite saved. {$data['email']} joins as soon as they create a Classets account with that email.");
     }
 
     public function role(Request $r, User $user)

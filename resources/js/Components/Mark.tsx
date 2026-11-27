@@ -1,4 +1,4 @@
-/** The CLASSETS mark: a C whose two ends are devices. Colours follow the theme tokens. */
+/** The Classets mark: a C whose two ends are devices. Colours follow the theme tokens. */
 export default function Mark({ size = 28 }: { size?: number }) {
     return (
         <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">

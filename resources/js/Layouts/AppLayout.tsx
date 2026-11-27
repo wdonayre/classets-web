@@ -34,7 +34,7 @@ export default function AppLayout({ title, children, aside }: { title: string; c
                 <nav className="side" aria-label="Main">
                     <div className="brand">
                         <Mark />
-                        <span className="word">CLASSETS</span>
+                        <span className="word">Classets</span>
                     </div>
                     {NAV.map((n) => (
                         <Link key={n.href} href={n.href} className={`nav ${path.startsWith(n.match) ? 'on' : ''}`}>

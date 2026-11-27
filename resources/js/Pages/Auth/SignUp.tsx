@@ -20,18 +20,18 @@ export default function SignUp() {
             <div className="auth" style={{ flexDirection: 'column', alignItems: 'center', gap: 28, padding: '40px 16px' }}>
                 <header className="brand" style={{ padding: 0 }}>
                     <Mark size={32} />
-                    <span className="word">CLASSETS</span>
+                    <span className="word">Classets</span>
                 </header>
                 <div style={{ textAlign: 'center', maxWidth: 620 }}>
                     <h1 className="h1" style={{ fontSize: 30, lineHeight: '38px' }}>Create your account</h1>
-                    <p className="sub" style={{ margin: '6px 0 0' }}>Pick how you'll use CLASSETS. You can join a company workspace later with the same email.</p>
+                    <p className="sub" style={{ margin: '6px 0 0' }}>Pick how you'll use Classets. You can join a company workspace later with the same email.</p>
                 </div>
 
                 <div className="form-grid" style={{ width: '100%', maxWidth: 980 }}>
                     <section className="auth-card" style={{ maxWidth: 'none', outline: '2px solid var(--color-accent)', outlineOffset: -2 }} aria-labelledby="personal">
                         <div className="row" style={{ justifyContent: 'space-between' }}>
                             <h2 id="personal" className="h2">Just me</h2>
-                            <span className="badge b-mute">CLASSETS account</span>
+                            <span className="badge b-mute">Classets account</span>
                         </div>
                         <p className="sub" style={{ margin: 0 }}>Your own workspace. Sign in with email and password.</p>
                         <form
@@ -92,7 +92,7 @@ export default function SignUp() {
                         <p className="sup">
                             {clauthEnabled
                                 ? 'An owner or admin of the Clauth organization connects it once.'
-                                : 'Clauth is not connected on this server yet. Create a CLASSETS account now and switch the workspace to an organization in Settings later.'}
+                                : 'Clauth is not connected on this server yet. Create a Classets account now and switch the workspace to an organization in Settings later.'}
                         </p>
                     </section>
                 </div>

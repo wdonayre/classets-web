@@ -1,4 +1,4 @@
-/* CLASSETS — built on Meta Astryx Core tokens (neutral). Figtree + system mono, Lucide icons. */
+/* Classets — built on Meta Astryx Core tokens (neutral). Figtree + system mono, Lucide icons. */
 :root{
   --color-background-body:#f1f1f1;--color-background-surface:#ffffff;--color-background-card:#ffffff;--color-background-muted:#f1f1f1;--color-background-inverted:#0A1317;
   --color-text-primary:#000000;--color-text-secondary:#474747;--color-text-disabled:#919191;
@@ -38,7 +38,7 @@ a{color:var(--color-text-info)}a:hover{color:var(--color-text-primary)}
 .app{display:flex;flex-wrap:wrap;min-height:100%;background:var(--color-background-body)}
 .side{flex:1 1 240px;max-width:240px;min-width:200px;padding:16px 12px;box-sizing:border-box;display:flex;flex-direction:column;gap:2px}
 .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 18px}
-.word{font-weight:700;font-size:16px;letter-spacing:.08em}
+.word{font-weight:700;font-size:16px;letter-spacing:-.01em}
 .nav{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:var(--radius-inner);color:var(--color-text-secondary);text-decoration:none;font-weight:500}
 .nav:hover{background:var(--color-background-surface);color:var(--color-text-primary)}
 .nav.on{background:var(--color-background-surface);color:var(--color-text-primary);font-weight:600;box-shadow:0 1px 2px var(--color-shadow)}

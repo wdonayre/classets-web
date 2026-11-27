@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class Workspaces
 {
-    /** A new CLASSETS account: a personal workspace with one starter folder, plus any pending invites. */
+    /** A new Classets account: a personal workspace with one starter folder, plus any pending invites. */
     public function register(string $name, string $email, string $password): User
     {
         return DB::transaction(function () use ($name, $email, $password) {
