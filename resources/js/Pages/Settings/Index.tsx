@@ -1,5 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
+import Icon from '@/Components/Icon';
 import { bytes } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
@@ -7,12 +8,13 @@ interface Props extends SharedProps {
     workspace: { id: number; name: string; kind: string; clauth_org: string | null; clauth_domain: string | null; require_clauth: boolean };
     storage: { driver: 'local' | 'r2'; account_id: string; bucket: string; access_key_id: string; has_secret: boolean };
     localAllowed: boolean;
+    r2GuideUrl: string;
     usage: { bytes: number; files: number; estimate_usd: number };
     isOwner: boolean;
 }
 
 export default function Settings() {
-    const { workspace, storage, localAllowed, usage, isOwner, clauthEnabled } = usePage<Props>().props;
+    const { workspace, storage, localAllowed, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
     const r2Ready = storage.driver === 'r2' && storage.bucket !== '';
     const ws = useForm({ name: workspace.name, kind: workspace.kind, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
     const st = useForm({ driver: localAllowed ? storage.driver : 'r2', account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
@@ -45,6 +47,16 @@ export default function Settings() {
                                 </div>
                             ) : (
                                 !r2Ready && <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files live in your own Cloudflare R2 bucket. Connect one to start uploading; until then nobody in this workspace can add files.</p>
+                            )}
+                            {st.data.driver === 'r2' && (
+                                <a className="guide-link" href={r2GuideUrl} target="_blank" rel="noopener noreferrer">
+                                    <Icon name="key" size={16} />
+                                    <span style={{ flex: 1 }}>
+                                        <strong>New to R2?</strong> Follow the step-by-step guide: bucket, access key and CORS rule, about 5 minutes.
+                                    </span>
+                                    <Icon name="external" size={16} />
+                                    <span className="sr-only">(opens in a new tab)</span>
+                                </a>
                             )}
                             {st.data.driver === 'local' ? (
                                 <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are kept on this server and handed out through the same expiring one-file links R2 would use. Good for testing; switch to R2 for real use.</p>

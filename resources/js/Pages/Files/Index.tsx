@@ -17,13 +17,13 @@ interface Details {
 }
 interface Props extends SharedProps {
     folder: FolderInfo | null; crumbs: { name: string; path: string }[]; folders: FolderCard[]; files: FileCard[];
-    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number; storageReady: boolean;
+    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number; storageReady: boolean; r2GuideUrl: string;
 }
 
 type Job = { name: string; progress: number; error?: string };
 
 export default function FilesIndex() {
-    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, storageReady, auth } = usePage<Props>().props;
+    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, storageReady, r2GuideUrl, auth } = usePage<Props>().props;
     const [selected, setSelected] = useState<number | null>(null);
     const [details, setDetails] = useState<Details | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
@@ -201,7 +201,7 @@ export default function FilesIndex() {
                     <Icon name="shield" size={16} />
                     <span style={{ flex: 1 }}>
                         {auth?.role === 'owner'
-                            ? <>Connect your Cloudflare R2 bucket to start uploading. <Link href="/settings">Open Settings</Link></>
+                            ? <>Connect your Cloudflare R2 bucket to start uploading. <Link href="/settings">Open Settings</Link> · <a href={r2GuideUrl} target="_blank" rel="noopener noreferrer">How to set up R2</a></>
                             : 'Uploads open once the owner connects cloud storage.'}
                     </span>
                 </div>

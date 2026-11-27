@@ -22,7 +22,8 @@ class StorageRequiredTest extends TestCase
         $this->get('/files/My%20files')->assertOk()
             ->assertInertia(fn (Assert $p) => $p->where('storageReady', false));
         $this->get('/settings')->assertOk()
-            ->assertInertia(fn (Assert $p) => $p->where('localAllowed', false));
+            ->assertInertia(fn (Assert $p) => $p->where('localAllowed', false)
+                ->where('r2GuideUrl', 'https://classets.thecakelabs.com/guides/r2-storage'));
 
         $this->postJson('/web-upload/intent', [
             'path' => 'My files/a.txt', 'sha256' => hash('sha256', 'hi'), 'size' => 2,

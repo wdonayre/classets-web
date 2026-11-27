@@ -32,6 +32,7 @@ class SettingsController extends Controller
                 'has_secret' => ! empty($cfg['secret_access_key']),
             ],
             'localAllowed' => StorageManager::localAllowed(),
+            'r2GuideUrl' => config('classets.r2_guide_url'),
             'usage' => [
                 'bytes' => $bytes,
                 'files' => Blob::where('workspace_id', $ws->id)->count(),

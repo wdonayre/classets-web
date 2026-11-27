@@ -82,6 +82,7 @@ class FilesController extends Controller
             'deviceSummary' => ['syncing' => $syncing, 'total' => $devices->count()],
             'canCreateTop' => $user->canManage($ws),
             'storageBytes' => (int) Blob::where('workspace_id', $ws->id)->sum('size'),
+            'r2GuideUrl' => config('classets.r2_guide_url'),
             'storageReady' => StorageManager::localAllowed()
                 || ($ws->storage_driver === 'r2' && ! empty(($ws->storage_config ?? [])['bucket'])),
         ]);
