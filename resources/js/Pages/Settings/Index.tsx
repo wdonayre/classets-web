@@ -1,23 +1,44 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import Icon from '@/Components/Icon';
 import { bytes } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
+type Driver = 'builtin' | 'r2' | 'local';
+
 interface Props extends SharedProps {
     workspace: { id: number; name: string; kind: string; clauth_org: string | null; clauth_domain: string | null; require_clauth: boolean };
-    storage: { driver: 'local' | 'r2'; account_id: string; bucket: string; access_key_id: string; has_secret: boolean };
+    storage: {
+        driver: Driver; ready: boolean; account_id: string; bucket: string; access_key_id: string; has_secret: boolean;
+        folder: string | null; builtin_bucket: string | null;
+    };
     localAllowed: boolean;
+    builtinAvailable: boolean;
+    canSwitch: boolean;
     r2GuideUrl: string;
-    usage: { bytes: number; files: number; estimate_usd: number };
+    usage: {
+        current: number; versions: number; trash: number; total: number; limit: number | null; warn_percent: number;
+        files: number; estimate_usd: number;
+    };
     isOwner: boolean;
 }
 
 export default function Settings() {
-    const { workspace, storage, localAllowed, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
-    const r2Ready = storage.driver === 'r2' && storage.bucket !== '';
+    const { workspace, storage, localAllowed, builtinAvailable, canSwitch, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
     const ws = useForm({ name: workspace.name, kind: workspace.kind, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
-    const st = useForm({ driver: localAllowed ? storage.driver : 'r2', account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
+    const st = useForm({ driver: storage.driver as Driver, account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
+    const options: { id: Driver; icon: string; title: string; text: string }[] = [
+        ...(builtinAvailable ? [{ id: 'builtin' as Driver, icon: 'cloud', title: 'Built-in storage', text: `Stored by Classets. Up to ${bytes(usage.limit ?? 6e9)}, nothing to set up.` }] : []),
+        { id: 'r2', icon: 'key', title: 'My own R2 bucket', text: 'Your Cloudflare account, no Classets limit. Cloudflare bills you (about $0.015 per GB a month after 10 GB).' },
+        ...(localAllowed ? [{ id: 'local' as Driver, icon: 'server', title: 'This server (testing)', text: "Kept on the web server's own disk. For development only." }] : []),
+    ];
+    const statusBadge = (id: Driver) =>
+        storage.driver === id
+            ? <span className={`badge ${storage.ready ? 'b-ok' : 'b-warn'}`}>{storage.ready ? 'In use' : 'Not set up'}</span>
+            : null;
+    const pct = usage.limit ? Math.min(100, (usage.total / usage.limit) * 100) : 0;
+    const level = pct >= 100 ? 'err' : pct >= usage.warn_percent ? 'warn' : '';
+    const segment = (n: number) => `${usage.limit ? Math.min(100, (n / usage.limit) * 100) : usage.total ? (n / usage.total) * 100 : 0}%`;
 
     return (
         <AppLayout title="Settings">
@@ -30,7 +51,7 @@ export default function Settings() {
                 <section className="card card-pad" aria-labelledby="st-h">
                     <div className="row">
                         <h2 id="st-h" className="h2" style={{ flex: 1 }}>Storage</h2>
-                        <span className={`badge ${r2Ready ? 'b-ok' : 'b-mute'}`}>{r2Ready ? 'Cloudflare R2' : localAllowed ? 'Local (testing)' : 'Not set up'}</span>
+                        <span className={`badge ${storage.ready ? 'b-ok' : 'b-mute'}`}>{storage.ready ? options.find((o) => o.id === storage.driver)?.title : 'Not set up'}</span>
                     </div>
                     <form
                         className="stack"
@@ -40,13 +61,32 @@ export default function Settings() {
                         }}
                     >
                         <fieldset disabled={!isOwner} style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                            {localAllowed ? (
-                                <div className="seg" role="group" aria-label="Storage driver">
-                                    <button type="button" className={st.data.driver === 'local' ? 'on' : ''} onClick={() => st.setData('driver', 'local')}>Local on this server</button>
-                                    <button type="button" className={st.data.driver === 'r2' ? 'on' : ''} onClick={() => st.setData('driver', 'r2')}>Cloudflare R2</button>
-                                </div>
-                            ) : (
-                                !r2Ready && <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files live in your own Cloudflare R2 bucket. Connect one to start uploading; until then nobody in this workspace can add files.</p>
+                            <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Devices never get storage keys. Every upload and download uses a one-file link that expires in 10 minutes.</p>
+                            <div className="opt-grid" role="radiogroup" aria-label="Where files are stored">
+                                {options.map((o) => {
+                                    const locked = !canSwitch && o.id !== storage.driver;
+                                    return (
+                                        <label key={o.id} className={`opt ${st.data.driver === o.id ? 'on' : ''}`} aria-disabled={locked}>
+                                            <input type="radio" name="driver" value={o.id} checked={st.data.driver === o.id} disabled={locked} onChange={() => st.setData('driver', o.id)} />
+                                            <span className="opt-ic"><Icon name={o.icon} size={16} /></span>
+                                            <span className="opt-body">
+                                                <span className="h3">{o.title}</span>
+                                                <span className="sup" style={{ lineHeight: '18px' }}>{o.text}</span>
+                                            </span>
+                                            {statusBadge(o.id)}
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                            {!canSwitch && (
+                                <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>This workspace already has files, so its storage can't be switched yet. Moving files between storage options is coming soon.</p>
+                            )}
+                            {st.data.driver === 'builtin' && (
+                                <dl className="kv">
+                                    <dt className="sub">Bucket</dt><dd className="mono">{storage.builtin_bucket ?? 'this server (testing)'}</dd>
+                                    <dt className="sub">Your folder</dt><dd className="mono">{storage.folder ? `${storage.folder}/` : 'created when you save'}</dd>
+                                    <dt className="sub">Layout</dt><dd className="mono">{storage.folder ?? '<your folder>'}/Photos/2026/beach.jpg</dd>
+                                </dl>
                             )}
                             {st.data.driver === 'r2' && (
                                 <a className="guide-link" href={r2GuideUrl} target="_blank" rel="noopener noreferrer">
@@ -58,9 +98,10 @@ export default function Settings() {
                                     <span className="sr-only">(opens in a new tab)</span>
                                 </a>
                             )}
-                            {st.data.driver === 'local' ? (
-                                <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are kept on this server and handed out through the same expiring one-file links R2 would use. Good for testing; switch to R2 for real use.</p>
-                            ) : (
+                            {st.data.driver === 'local' && (
+                                <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are kept on this server and handed out through the same expiring one-file links R2 would use. Good for testing only.</p>
+                            )}
+                            {st.data.driver === 'r2' && (
                                 <>
                                     <label className="lbl" htmlFor="acc">Account ID<input id="acc" className="inp mono" value={st.data.account_id} onChange={(e) => st.setData('account_id', e.target.value)} /></label>
                                     <label className="lbl" htmlFor="bucket">Bucket<input id="bucket" className="inp mono" value={st.data.bucket} onChange={(e) => st.setData('bucket', e.target.value)} /></label>
@@ -70,11 +111,14 @@ export default function Settings() {
                                         <input id="secret" className="inp mono" type="password" autoComplete="new-password" placeholder={storage.has_secret ? 'Saved. Paste a new one to replace it.' : ''} value={st.data.secret_access_key} onChange={(e) => st.setData('secret_access_key', e.target.value)} />
                                         <span className="sup" style={{ fontWeight: 400, lineHeight: '18px' }}>Stored encrypted on this server. Never shown again, never sent to devices or browsers. Use a token limited to this one bucket, and add a CORS rule allowing PUT and GET from this site for browser uploads.</span>
                                     </label>
+                                    <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are stored by their path, e.g. <span className="mono">Photos/2026/beach.jpg</span>; older versions go in <span className="mono">.versions/</span> and deleted files in <span className="mono">.trash/</span>.</p>
                                 </>
                             )}
                             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                                 <button type="submit" className="btn btn-p" disabled={st.processing}>Save storage</button>
-                                <button type="button" className="btn" onClick={() => router.post('/settings/storage/test', {}, { preserveScroll: true })}>Test connection</button>
+                                {storage.driver === st.data.driver && (
+                                    <button type="button" className="btn" onClick={() => router.post('/settings/storage/test', {}, { preserveScroll: true })}>Test connection</button>
+                                )}
                             </div>
                         </fieldset>
                     </form>
@@ -120,13 +164,39 @@ export default function Settings() {
                 </section>
 
                 <section className="card card-pad" aria-labelledby="use-h">
-                    <h2 id="use-h" className="h2">Usage</h2>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-                        <div><div className="eyebrow">Stored</div><div className="mono" style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }}>{bytes(usage.bytes)}</div></div>
-                        <div><div className="eyebrow">Unique files</div><div className="mono" style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }}>{usage.files}</div></div>
-                        <div><div className="eyebrow">Est. R2 cost</div><div className="mono" style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }}>${usage.estimate_usd.toFixed(2)}/mo</div></div>
+                    <div className="row" style={{ flexWrap: 'wrap' }}>
+                        <h2 id="use-h" className="h2" style={{ flex: 1 }}>Usage</h2>
+                        <span className="mono">{usage.limit ? `${bytes(usage.total)} of ${bytes(usage.limit)}` : bytes(usage.total)}</span>
                     </div>
-                    <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Estimate from R2 list prices: first 10 GB free, then $0.015 per GB-month; downloads have no traffic fee. Check your Cloudflare bill for the real figure.</p>
+                    {level && (
+                        <div className={`notice notice-${level}`} role="status">
+                            <Icon name="warn" size={16} />
+                            <span>{level === 'err'
+                                ? <><strong>Your built-in storage is full.</strong> Uploads are paused. Empty the trash or delete files you no longer need.</>
+                                : <><strong>{Math.round(pct)}% of your {bytes(usage.limit)} is used.</strong> Uploads stop at {bytes(usage.limit)}.</>}</span>
+                        </div>
+                    )}
+                    <div className="stack-bar" role="img" aria-label={`Current files ${bytes(usage.current)}, older versions ${bytes(usage.versions)}, trash ${bytes(usage.trash)}`}>
+                        <span style={{ width: segment(usage.current), background: 'var(--color-accent)' }} />
+                        <span style={{ width: segment(usage.versions), background: 'var(--color-info)' }} />
+                        <span style={{ width: segment(usage.trash), background: 'var(--color-warning)' }} />
+                    </div>
+                    <div className="legend">
+                        <span><i style={{ background: 'var(--color-accent)' }} />Current files <b>{bytes(usage.current)}</b></span>
+                        <span><i style={{ background: 'var(--color-info)' }} />Older versions <b>{bytes(usage.versions)}</b></span>
+                        <span><i style={{ background: 'var(--color-warning)' }} />Trash <b>{bytes(usage.trash)}</b></span>
+                        {usage.limit && <span><i style={{ background: 'var(--color-background-muted)', boxShadow: 'inset 0 0 0 1px var(--color-border-emphasized)' }} />Free <b>{bytes(Math.max(0, usage.limit - usage.total))}</b></span>}
+                    </div>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                        <Link className="btn" href="/trash">Open Trash</Link>
+                        <span className="sup">{usage.files} files</span>
+                        {storage.driver === 'r2' && <span className="sup">· est. R2 cost ${usage.estimate_usd.toFixed(2)}/mo</span>}
+                    </div>
+                    <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>
+                        {usage.limit
+                            ? 'Older versions and trash count toward the limit. Thumbnails are kept on the Classets server and don\'t count.'
+                            : 'Estimate from R2 list prices: first 10 GB free, then $0.015 per GB-month; downloads have no traffic fee. Check your Cloudflare bill for the real figure.'}
+                    </p>
                 </section>
             </div>
         </AppLayout>

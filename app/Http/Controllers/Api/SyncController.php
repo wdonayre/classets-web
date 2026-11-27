@@ -12,6 +12,7 @@ use App\Models\Folder;
 use App\Models\Pairing;
 use App\Services\Access;
 use App\Services\AccessDenied;
+use App\Services\QuotaFull;
 use App\Storage\StorageNotSet;
 use App\Services\Conflict;
 use App\Services\FileService;
@@ -163,6 +164,8 @@ class SyncController extends Controller
             return response()->json(['error' => 'conflict', 'current_version_id' => $e->currentVersionId], 409);
         } catch (StorageNotSet) {
             return response()->json(['error' => 'storage_not_set'], 403);
+        } catch (QuotaFull $e) {
+            return response()->json($e->body(), 403);
         } catch (AccessDenied) {
             return response()->json(['error' => 'forbidden'], 403);
         } catch (InvalidArgumentException $e) {

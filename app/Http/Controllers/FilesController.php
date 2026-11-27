@@ -12,6 +12,8 @@ use App\Models\Folder;
 use App\Services\Access;
 use App\Services\AccessDenied;
 use App\Storage\StorageManager;
+use App\Services\Quota;
+use App\Services\QuotaFull;
 use App\Storage\StorageNotSet;
 use App\Services\Conflict;
 use App\Services\FileService;
@@ -81,10 +83,11 @@ class FilesController extends Controller
             'files' => $files,
             'deviceSummary' => ['syncing' => $syncing, 'total' => $devices->count()],
             'canCreateTop' => $user->canManage($ws),
-            'storageBytes' => (int) Blob::where('workspace_id', $ws->id)->sum('size'),
+            'storageBytes' => (int) $ws->bytes_used,
+            'storageLimit' => StorageManager::limit($ws),
+            'warnPercent' => (int) config('classets.builtin.warn_percent'),
             'r2GuideUrl' => config('classets.r2_guide_url'),
-            'storageReady' => StorageManager::localAllowed()
-                || ($ws->storage_driver === 'r2' && ! empty(($ws->storage_config ?? [])['bucket'])),
+            'storageReady' => StorageManager::ready($ws),
         ]);
     }
 
@@ -132,6 +135,8 @@ class FilesController extends Controller
             return response()->json(['error' => 'conflict', 'current_version_id' => $e->currentVersionId], 409);
         } catch (StorageNotSet $e) {
             return response()->json(['error' => 'storage_not_set', 'message' => $e->getMessage()], 403);
+        } catch (QuotaFull $e) {
+            return response()->json($e->body(), 403); // not 409: the uploader treats 409 as a retry
         } catch (AccessDenied $e) {
             return response()->json(['error' => 'forbidden', 'message' => $e->getMessage()], 403);
         } catch (InvalidArgumentException $e) {
@@ -185,11 +190,37 @@ class FilesController extends Controller
         $version = $r->filled('version_id') ? FileVersion::find($r->integer('version_id')) : null;
         try {
             $this->files->restore($ws, $r->user(), $file, $version);
-        } catch (AccessDenied $e) {
+        } catch (AccessDenied|QuotaFull|StorageNotSet|InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
 
         return back()->with('success', $version ? "Restored version {$version->number}." : "Restored {$file->name}.");
+    }
+
+    public function purge(Request $r, FileEntry $file)
+    {
+        $ws = $this->ws($r);
+        abort_unless($file->workspace_id === $ws->id, 404);
+        try {
+            $freed = $this->files->purge($ws, $r->user(), $file);
+        } catch (AccessDenied|StorageNotSet $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Deleted {$file->name} for good. Freed ".Quota::human($freed).'.');
+    }
+
+    public function emptyTrash(Request $r)
+    {
+        $ws = $this->ws($r);
+        try {
+            $done = $this->files->emptyTrash($ws, $r->user());
+        } catch (StorageNotSet $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', $done['files'] === 0 ? 'Nothing to delete.'
+            : "Deleted {$done['files']} ".($done['files'] === 1 ? 'file' : 'files').' for good. Freed '.Quota::human($done['bytes']).'.');
     }
 
     public function createFolder(Request $r)
@@ -222,12 +253,13 @@ class FilesController extends Controller
     {
         $ws = $this->ws($r);
         $rows = FileEntry::with('folder', 'current.blob')->where('workspace_id', $ws->id)->whereNotNull('trashed_at')
+            ->whereNotNull('current_version_id') // purged files stay only as tombstones
             ->orderByDesc('trashed_at')->limit(500)->get()
             ->filter(fn ($f) => $this->access->canView($r->user(), $f->folder))
             ->map(fn ($f) => ['id' => $f->id, 'name' => $f->name, 'path' => $f->path, 'size' => $f->current?->blob->size,
                 'trashed_at' => $f->trashed_at->toIso8601String(), 'canEdit' => $this->access->canEdit($r->user(), $f->folder)])
             ->values();
 
-        return Inertia::render('Files/Trash', ['files' => $rows]);
+        return Inertia::render('Files/Trash', ['files' => $rows, 'trashBytes' => Quota::breakdown($ws)['trash']]);
     }
 }

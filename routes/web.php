@@ -33,6 +33,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/download/{version}', [FilesController::class, 'download'])->name('download');
     Route::post('/file/{file}/trash', [FilesController::class, 'trash']);
     Route::post('/file/{file}/restore', [FilesController::class, 'restore']);
+    Route::post('/file/{file}/purge', [FilesController::class, 'purge']);
+    Route::post('/trash/empty', [FilesController::class, 'emptyTrash']);
     Route::post('/folders', [FilesController::class, 'createFolder']);
     Route::post('/folders/{folder}/travel', [FilesController::class, 'setTravel']);
     Route::get('/trash', [FilesController::class, 'trashIndex']);

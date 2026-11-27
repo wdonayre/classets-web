@@ -3,6 +3,7 @@
 namespace App\Storage;
 
 use Aws\Exception\AwsException;
+use Aws\S3\MultipartCopy;
 use Aws\S3\S3Client;
 use Throwable;
 
@@ -31,7 +32,7 @@ class R2BlobStore implements BlobStore
         return $this->cfg['bucket'];
     }
 
-    public function uploadLink(string $key, int $size, string $mime, int $ttl): array
+    public function uploadLink(string $key, int $size, string $mime, int $ttl, ?string $sha256 = null): array
     {
         $cmd = $this->s3->getCommand('PutObject', [
             'Bucket' => $this->bucket(), 'Key' => $key, 'ContentType' => 'application/octet-stream',
@@ -79,6 +80,24 @@ class R2BlobStore implements BlobStore
     public function delete(string $key): void
     {
         $this->s3->deleteObject(['Bucket' => $this->bucket(), 'Key' => $key]);
+    }
+
+    public function copy(string $from, string $to): void
+    {
+        $size = $this->size($from);
+        if ($size === null) {
+            throw new \RuntimeException("Object {$from} is missing.");
+        }
+        $source = $this->bucket().'/'.implode('/', array_map('rawurlencode', explode('/', $from)));
+        if ($size < 5_000_000_000) { // CopyObject handles up to 5 GB
+            $this->s3->copyObject(['Bucket' => $this->bucket(), 'Key' => $to, 'CopySource' => $source]);
+
+            return;
+        }
+        (new MultipartCopy($this->s3, '/'.$source, [
+            'bucket' => $this->bucket(), 'key' => $to, 'source_metadata' => $this->s3->headObject(['Bucket' => $this->bucket(), 'Key' => $from]),
+            'part_size' => 512 * 1024 * 1024,
+        ]))->copy();
     }
 
     public function test(): ?string

@@ -17,13 +17,15 @@ interface Details {
 }
 interface Props extends SharedProps {
     folder: FolderInfo | null; crumbs: { name: string; path: string }[]; folders: FolderCard[]; files: FileCard[];
-    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number; storageReady: boolean; r2GuideUrl: string;
+    deviceSummary: { syncing: number; total: number }; canCreateTop: boolean; storageBytes: number; storageLimit: number | null; warnPercent: number; storageReady: boolean; r2GuideUrl: string;
 }
 
 type Job = { name: string; progress: number; error?: string };
 
 export default function FilesIndex() {
-    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, storageReady, r2GuideUrl, auth } = usePage<Props>().props;
+    const { folder, crumbs, folders, files, deviceSummary, canCreateTop, storageBytes, storageLimit, warnPercent, storageReady, r2GuideUrl, auth } = usePage<Props>().props;
+    const usedPct = storageLimit ? (storageBytes / storageLimit) * 100 : 0;
+    const storageFull = storageLimit !== null && storageBytes >= storageLimit;
     const [selected, setSelected] = useState<number | null>(null);
     const [details, setDetails] = useState<Details | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
@@ -31,7 +33,7 @@ export default function FilesIndex() {
     const [newFolder, setNewFolder] = useState<string | null>(null);
     const input = useRef<HTMLInputElement>(null);
     const canManage = auth?.role === 'owner' || auth?.role === 'admin';
-    const canUpload = !!folder?.canEdit && storageReady;
+    const canUpload = !!folder?.canEdit && storageReady && !storageFull;
 
     useEffect(() => {
         setSelected(null);
@@ -203,6 +205,18 @@ export default function FilesIndex() {
                         {auth?.role === 'owner'
                             ? <>Connect your Cloudflare R2 bucket to start uploading. <Link href="/settings">Open Settings</Link> · <a href={r2GuideUrl} target="_blank" rel="noopener noreferrer">How to set up R2</a></>
                             : 'Uploads open once the owner connects cloud storage.'}
+                    </span>
+                </div>
+            )}
+
+            {storageReady && storageLimit !== null && usedPct >= warnPercent && (
+                <div className={`notice ${storageFull ? 'notice-err' : 'notice-warn'}`} role="status">
+                    <Icon name="warn" size={16} />
+                    <span style={{ flex: 1 }}>
+                        {storageFull
+                            ? <><strong>Your {bytes(storageLimit)} of built-in storage is full.</strong> New uploads from the web and your devices are paused; downloads still work.</>
+                            : <><strong>{Math.round(usedPct)}% of your {bytes(storageLimit)} is used.</strong> Uploads stop at {bytes(storageLimit)}.</>}
+                        {' '}<Link href="/trash">Empty the trash</Link>{auth?.role === 'owner' && <> or see <Link href="/settings">storage options</Link></>}.
                     </span>
                 </div>
             )}

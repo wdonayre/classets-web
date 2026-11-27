@@ -40,7 +40,7 @@ class Thumbnailer
             ob_start();
             imagejpeg($thumb, null, 78);
             $jpeg = ob_get_clean();
-            $path = 'thumbs/ws'.$ws->id.'/'.$blob->sha256.'.jpg';
+            $path = 'thumbs/ws'.$ws->id.'/'.$blob->id.'.jpg'; // per blob: purging one copy must not remove another's
             Storage::disk('local')->put($path, $jpeg);
             $blob->update(['thumb_path' => $path]);
         } catch (Throwable $e) {

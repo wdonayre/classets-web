@@ -24,11 +24,11 @@ class LocalBlobStore implements BlobStore
         return 'blobs/'.$this->prefix.'/'.$key;
     }
 
-    public function uploadLink(string $key, int $size, string $mime, int $ttl): array
+    public function uploadLink(string $key, int $size, string $mime, int $ttl, ?string $sha256 = null): array
     {
-        $url = URL::temporarySignedRoute('blob.put', now()->addSeconds($ttl), [
-            'p' => $this->prefix, 'k' => $key, 's' => $size,
-        ]);
+        $url = URL::temporarySignedRoute('blob.put', now()->addSeconds($ttl), array_filter([
+            'p' => $this->prefix, 'k' => $key, 's' => $size, 'h' => $sha256,
+        ], fn ($v) => $v !== null));
 
         return ['url' => $url, 'method' => 'PUT', 'headers' => ['Content-Type' => 'application/octet-stream']];
     }
@@ -60,6 +60,16 @@ class LocalBlobStore implements BlobStore
     public function delete(string $key): void
     {
         $this->disk()->delete($this->path($key));
+    }
+
+    public function copy(string $from, string $to): void
+    {
+        $src = $this->disk()->path($this->path($from));
+        $dst = $this->disk()->path($this->path($to));
+        @mkdir(dirname($dst), 0775, true);
+        if (! @copy($src, $dst)) {
+            throw new \RuntimeException("Could not copy {$from}.");
+        }
     }
 
     public function test(): ?string

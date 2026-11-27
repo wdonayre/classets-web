@@ -7,6 +7,7 @@ use App\Models\Invite;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Storage\StorageManager;
 use Illuminate\Support\Facades\DB;
 
 class Workspaces
@@ -16,7 +17,8 @@ class Workspaces
     {
         return DB::transaction(function () use ($name, $email, $password) {
             $user = User::create(['name' => $name, 'email' => strtolower($email), 'password' => $password]);
-            $ws = Workspace::create(['name' => $name."'s files", 'kind' => 'personal', 'owner_id' => $user->id]);
+            $ws = Workspace::create(['name' => $name."'s files", 'kind' => 'personal', 'owner_id' => $user->id,
+                'storage_driver' => StorageManager::defaultDriver()]);
             Membership::create(['workspace_id' => $ws->id, 'user_id' => $user->id, 'role' => 'owner']);
             Paths::ensureFolder($ws, 'My files');
             $user->update(['current_workspace_id' => $ws->id]);

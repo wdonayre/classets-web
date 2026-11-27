@@ -21,6 +21,9 @@ const PATHS: Record<string, string> = {
     restore: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
     out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
     key: 'M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 13v8M9.5 18h5',
+    cloud: 'M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+    warn: 'M12 3l10 18H2zM12 10v5M12 18h.01',
+    server: 'M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01',
     sync: 'M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5',
 };
 

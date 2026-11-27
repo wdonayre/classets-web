@@ -49,8 +49,25 @@ Releases are tags: pushing `v1.2.3` makes the server's autodeploy job build that
 Roll back with `deploy.sh --base <site dir> --tag <older tag>`.
 
 Production `.env` needs at least: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`,
-MySQL `DB_*`, `CLASSETS_LOCAL_STORAGE=false` (each workspace brings its own R2 bucket) and
-`TRUSTED_PROXIES` when behind a proxy.
+MySQL `DB_*`, `CLASSETS_LOCAL_STORAGE=false`, the platform bucket `CLASSETS_R2_*` for built-in
+storage (without it every workspace has to bring its own R2 bucket) and `TRUSTED_PROXIES`
+when behind a proxy. Run Laravel's scheduler every minute (`php artisan schedule:run`) for
+the nightly `classets:storage-tidy` (recounts usage, removes abandoned uploads).
+
+### Storage
+
+Each workspace picks one in Settings → Storage:
+
+- **Built-in**: the platform bucket, under the workspace's own folder (`k7f3q9-william-donayre/`),
+  limited to `CLASSETS_BUILTIN_LIMIT_GB` (6 GB). Current files, older versions and trash count;
+  thumbnails (kept on this server) don't.
+- **Own R2 bucket**: the owner's bucket and keys, no Classets limit.
+
+Objects are readable inside that root: `Photos/beach.jpg` (current), `.versions/<file id>/3-beach.jpg`,
+`.trash/<file id>/beach.jpg`, `.uploads/<id>` (in flight). Uploads go to `.uploads/` and the server
+copies them into place on commit, so devices never write to a path directly. Usage comes from
+Classets' own records, never from Cloudflare. Switching storage is only possible while a workspace
+has no files (moving files between buckets is planned).
 
 ## Security
 

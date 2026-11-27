@@ -7,7 +7,7 @@ export function bytes(n?: number | null): string {
         v /= 1000;
         i++;
     }
-    return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+    return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')} ${units[i]}`;
 }
 
 export function ago(iso?: string | null): string {

@@ -12,7 +12,14 @@ use App\Models\Folder;
 use App\Models\Upload;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Storage\BlobStore;
+use App\Storage\Keys;
 use App\Storage\StorageManager;
+use Aws\Exception\AwsException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
+use Throwable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -58,7 +65,7 @@ class FileService
      * @return array{action:string, version_id?:int, upload_id?:string, url?:string, method?:string,
      *               headers?:array, expires_in?:int}
      *
-     * @throws Conflict|AccessDenied|InvalidArgumentException
+     * @throws Conflict|AccessDenied|InvalidArgumentException|QuotaFull
      */
     public function intent(Workspace $ws, User $user, ?Device $device, string $path, string $sha256, int $size,
         ?string $modifiedAt, ?int $baseVersionId, ?string $mime = null): array
@@ -78,20 +85,30 @@ class FileService
             throw new Conflict($file->current_version_id);
         }
 
-        $blob = Blob::where('workspace_id', $ws->id)->where('sha256', $sha256)->first();
-        if ($blob && $blob->size === $size) {
-            $version = $this->createVersion($ws, $user, $device, $path, $folder, $blob, $mime, $modifiedAt);
+        // Same bytes already stored elsewhere in this workspace: copy them inside the bucket, no upload.
+        $same = Blob::where('workspace_id', $ws->id)->where('sha256', $sha256)->where('size', $size)->first();
+        if ($same) {
+            Quota::check($ws, $size);
+            try {
+                $version = $this->place($ws, $path, fn (BlobStore $store, string $key) => $store->copy($same->key(), $key),
+                    fn (Blob $blob) => $this->createVersion($ws, $user, $device, $path, $folder, $blob, $mime, $modifiedAt),
+                    $sha256, $size);
 
-            return ['action' => 'done', 'version_id' => $version->id];
+                return ['action' => 'done', 'version_id' => $version->id];
+            } catch (RuntimeException|AwsException $e) {
+                report($e); // the old object is gone or unreadable: fall back to a normal upload
+            }
         }
 
+        Quota::check($ws, $size);
+        $store = StorageManager::for($ws);
         $upload = Upload::create([
             'workspace_id' => $ws->id, 'user_id' => $user->id, 'device_id' => $device?->id,
             'path' => $path, 'sha256' => $sha256, 'size' => $size, 'mime' => $mime,
             'modified_at' => $modifiedAt ? Carbon::parse($modifiedAt) : null,
             'expires_at' => now()->addSeconds(self::LINK_TTL),
         ]);
-        $link = StorageManager::for($ws)->uploadLink(Blob::keyFor($sha256), $size, $mime ?? 'application/octet-stream', self::LINK_TTL);
+        $link = $store->uploadLink(Keys::upload($ws, $upload->id), $size, $mime ?? 'application/octet-stream', self::LINK_TTL, $sha256);
 
         return ['action' => 'upload', 'upload_id' => $upload->id, ...$link, 'expires_in' => self::LINK_TTL];
     }
@@ -104,22 +121,99 @@ class FileService
             throw new InvalidArgumentException('Unknown upload.');
         }
         $store = StorageManager::for($ws);
-        $key = Blob::keyFor($upload->sha256);
-        $size = $store->size($key);
-        $hash = $size === null ? null : $store->sha256($key);
+        $tmp = Keys::upload($ws, $upload->id);
+        $size = $store->size($tmp);
+        $hash = $size === null ? null : $store->sha256($tmp);
         if ($size !== (int) $upload->size || ($hash !== null && $hash !== $upload->sha256)) {
             throw new Mismatch;
         }
         $folder = $this->targetFolder($ws, $user, $upload->path);
 
-        return DB::transaction(function () use ($ws, $user, $device, $upload, $folder) {
-            $blob = Blob::firstOrCreate(['workspace_id' => $ws->id, 'sha256' => $upload->sha256], ['size' => $upload->size]);
-            $version = $this->createVersion($ws, $user, $device, $upload->path, $folder, $blob, $upload->mime,
-                $upload->modified_at?->toIso8601String());
-            $upload->update(['completed_at' => now()]);
+        return $this->place($ws, $upload->path,
+            function (BlobStore $store, string $key) use ($tmp) {
+                $store->copy($tmp, $key);
+                $store->delete($tmp);
+            },
+            function (Blob $blob) use ($ws, $user, $device, $upload, $folder) {
+                $version = $this->createVersion($ws, $user, $device, $upload->path, $folder, $blob, $upload->mime,
+                    $upload->modified_at?->toIso8601String());
+                $upload->update(['completed_at' => now()]);
 
-            return $version;
+                return $version;
+            },
+            $upload->sha256, (int) $upload->size);
+    }
+
+    /**
+     * Put new bytes at a file's readable key and record them: whatever sits at that key now (the
+     * previous version, or a trashed file at the same path) moves to its own key first. One path
+     * at a time per workspace, so two uploads of the same file can't overwrite each other.
+     *
+     * @param  callable(BlobStore, string): void  $write  stores the bytes at the given key
+     * @param  callable(Blob): FileVersion  $record
+     */
+    private function place(Workspace $ws, string $path, callable $write, callable $record, string $sha256, int $size): FileVersion
+    {
+        $lock = Cache::lock('classets:path:'.$ws->id.':'.sha1($path), 120);
+
+        return $lock->block(60, function () use ($ws, $path, $write, $record, $sha256, $size) {
+            $store = StorageManager::for($ws);
+            $key = Keys::file($ws, $path);
+            $this->vacate($ws, $store, $key);
+            $write($store, $key);
+
+            return DB::transaction(function () use ($ws, $record, $sha256, $size, $key) {
+                $blob = Blob::create(['workspace_id' => $ws->id, 'sha256' => $sha256, 'size' => $size, 'key' => $key]);
+                Quota::add($ws, $size);
+
+                return $record($blob);
+            });
         });
+    }
+
+    /** Move the object stored at `$key` (if any) to where its version belongs. */
+    private function vacate(Workspace $ws, BlobStore $store, string $key): void
+    {
+        $blob = Blob::where('workspace_id', $ws->id)->where('key', $key)->first();
+        if (! $blob) {
+            return;
+        }
+        $v = FileVersion::with('file')->where('blob_id', $blob->id)->orderByDesc('id')->first();
+        $to = match (true) {
+            $v === null => StorageManager::root($ws).'.files/unlinked-'.$blob->id,
+            $v->file->trashed_at !== null && $v->file->current_version_id === $v->id => Keys::trash($ws, $v->file_id, $v->file->name),
+            default => Keys::version($ws, $v->file_id, $v->number, $v->file->name),
+        };
+        $this->relocate($store, $blob, $to);
+    }
+
+    private function relocate(BlobStore $store, Blob $blob, string $to): void
+    {
+        $from = $blob->key();
+        if ($from === $to) {
+            return;
+        }
+        $store->copy($from, $to);
+        $blob->update(['key' => $to]);
+        $store->delete($from);
+    }
+
+    /** Best-effort move of a file's current object; a failure leaves it where it is (still downloadable). */
+    private function moveCurrent(Workspace $ws, FileEntry $file, string $from, string $to): void
+    {
+        $blob = $file->current?->blob;
+        if (! $blob || $blob->key() !== $from) {
+            return;
+        }
+        try {
+            $store = StorageManager::for($ws);
+            if ($to === Keys::file($ws, $file->path)) {
+                $this->vacate($ws, $store, $to);
+            }
+            $this->relocate($store, $blob, $to);
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     public function createVersion(Workspace $ws, User $user, ?Device $device, string $path, Folder $folder, Blob $blob,
@@ -160,6 +254,7 @@ class FileService
         Change::create(['workspace_id' => $ws->id, 'file_id' => $file->id, 'path' => $file->path, 'deleted' => true,
             'version_id' => $file->current_version_id]);
         Activity::record($ws, 'file.trashed', $file->path, [], $user, $device);
+        $this->moveCurrent($ws, $file, Keys::file($ws, $file->path), Keys::trash($ws, $file->id, $file->name));
     }
 
     public function restore(Workspace $ws, User $user, FileEntry $file, ?FileVersion $version = null): void
@@ -168,16 +263,79 @@ class FileService
             throw new AccessDenied;
         }
         if ($version && $version->file_id === $file->id && $version->id !== $file->current_version_id) {
-            // Restoring an old version makes a new version with the old bytes.
-            $this->createVersion($ws, $user, null, $file->path, $file->folder, $version->blob, $version->mime, null);
+            // Restoring an old version makes a new version with a copy of the old bytes.
+            $old = $version->blob;
+            Quota::check($ws, $old->size);
+            $this->place($ws, $file->path, fn (BlobStore $store, string $key) => $store->copy($old->key(), $key),
+                fn (Blob $blob) => $this->createVersion($ws, $user, null, $file->path, $file->folder, $blob, $version->mime, null),
+                $old->sha256, $old->size);
             Activity::record($ws, 'file.version_restored', $file->path, ['from' => $version->number], $user);
 
             return;
         }
+        if (! $file->current_version_id) {
+            throw new InvalidArgumentException('This file was deleted for good.');
+        }
         $file->update(['trashed_at' => null]);
+        $this->moveCurrent($ws, $file, Keys::trash($ws, $file->id, $file->name), Keys::file($ws, $file->path));
         Change::create(['workspace_id' => $ws->id, 'file_id' => $file->id, 'path' => $file->path, 'deleted' => false,
             'version_id' => $file->current_version_id]);
         Activity::record($ws, 'file.restored', $file->path, [], $user);
+    }
+
+    /**
+     * Delete a trashed file for good: every version's object and record, freeing its space. The
+     * file row stays as a tombstone (no versions) so devices that were offline still get the delete.
+     *
+     * @return int bytes freed
+     */
+    public function purge(Workspace $ws, User $user, FileEntry $file): int
+    {
+        if (! $file->trashed_at || ! $this->access->canEdit($user, $file->folder)) {
+            throw new AccessDenied;
+        }
+        $store = StorageManager::for($ws);
+        $freed = 0;
+        $versions = FileVersion::with('blob')->where('file_id', $file->id)->get();
+        DB::transaction(function () use ($file) {
+            $file->update(['current_version_id' => null]);
+        });
+        foreach ($versions as $v) {
+            $blob = $v->blob;
+            $v->delete();
+            if ($blob && ! FileVersion::where('blob_id', $blob->id)->exists()) { // old blobs could be shared
+                try {
+                    $store->delete($blob->key());
+                } catch (Throwable $e) {
+                    report($e);
+                }
+                if ($blob->thumb_path) {
+                    Storage::disk('local')->delete($blob->thumb_path);
+                }
+                $blob->delete();
+                $freed += $blob->size;
+            }
+        }
+        Quota::add($ws, -$freed);
+        Activity::record($ws, 'file.purged', $file->path, ['bytes' => $freed], $user);
+
+        return $freed;
+    }
+
+    /** @return array{files:int, bytes:int} */
+    public function emptyTrash(Workspace $ws, User $user): array
+    {
+        $files = 0;
+        $bytes = 0;
+        foreach (FileEntry::with('folder')->where('workspace_id', $ws->id)->whereNotNull('trashed_at')
+            ->whereNotNull('current_version_id')->get() as $file) {
+            if ($this->access->canEdit($user, $file->folder)) {
+                $bytes += $this->purge($ws, $user, $file);
+                $files++;
+            }
+        }
+
+        return ['files' => $files, 'bytes' => $bytes];
     }
 
     public function downloadLink(Workspace $ws, FileVersion $version): string

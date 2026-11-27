@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\CurrentWorkspace;
 use App\Models\Activity;
 use App\Models\Blob;
+use App\Models\FileEntry;
+use App\Services\Quota;
 use App\Models\Workspace;
 use App\Storage\StorageManager;
 use App\Storage\StorageNotSet;
@@ -19,23 +21,30 @@ class SettingsController extends Controller
     {
         $ws = $this->ws($r);
         $cfg = $ws->storage_config ?? [];
-        $bytes = (int) Blob::where('workspace_id', $ws->id)->sum('size');
-        $gb = $bytes / 1e9;
+        $own = $ws->storage_driver === 'r2';
+        $gb = $own ? $ws->bytes_used / 1e9 : 0;
 
         return Inertia::render('Settings/Index', [
             'workspace' => $ws->only(['id', 'name', 'kind', 'clauth_org', 'clauth_domain', 'require_clauth']),
             'storage' => [
                 'driver' => $ws->storage_driver,
+                'ready' => StorageManager::ready($ws),
                 'account_id' => $cfg['account_id'] ?? '',
                 'bucket' => $cfg['bucket'] ?? '',
                 'access_key_id' => isset($cfg['access_key_id']) ? substr($cfg['access_key_id'], 0, 6).'…' : '',
                 'has_secret' => ! empty($cfg['secret_access_key']),
+                'folder' => $ws->storage_driver === 'builtin' ? $ws->storageFolder() : null,
+                'builtin_bucket' => StorageManager::platformConfigured() ? config('classets.builtin.bucket') : null,
             ],
             'localAllowed' => StorageManager::localAllowed(),
+            'builtinAvailable' => StorageManager::builtinAvailable(),
+            'canSwitch' => ! Blob::where('workspace_id', $ws->id)->exists(),
             'r2GuideUrl' => config('classets.r2_guide_url'),
             'usage' => [
-                'bytes' => $bytes,
-                'files' => Blob::where('workspace_id', $ws->id)->count(),
+                ...Quota::breakdown($ws),
+                'limit' => StorageManager::limit($ws),
+                'warn_percent' => (int) config('classets.builtin.warn_percent'),
+                'files' => FileEntry::where('workspace_id', $ws->id)->whereNotNull('current_version_id')->count(),
                 'estimate_usd' => round(max(0, $gb - 10) * 0.015, 2),
             ],
             'isOwner' => $r->user()->roleIn($ws) === 'owner',
@@ -63,12 +72,18 @@ class SettingsController extends Controller
     {
         $ws = $this->requireOwner($r);
         $data = $r->validate([
-            'driver' => StorageManager::localAllowed() ? 'required|in:local,r2' : 'required|in:r2',
+            'driver' => 'required|in:'.implode(',', array_filter([
+                StorageManager::builtinAvailable() ? 'builtin' : null, 'r2', StorageManager::localAllowed() ? 'local' : null,
+            ])),
             'account_id' => 'required_if:driver,r2|nullable|string|max:64',
             'bucket' => 'required_if:driver,r2|nullable|string|max:63',
             'access_key_id' => 'nullable|string|max:128',
             'secret_access_key' => 'nullable|string|max:256',
         ]);
+        if ($data['driver'] !== $ws->storage_driver && Blob::where('workspace_id', $ws->id)->exists()) {
+            // Moving stored files between buckets comes in a later update (a background move job).
+            return back()->with('error', 'This workspace already has files, so its storage can\'t be switched yet. Moving files between storage options is coming soon.');
+        }
         $cfg = $ws->storage_config ?? [];
         if ($data['driver'] === 'r2') {
             $cfg['account_id'] = $data['account_id'];
@@ -86,7 +101,8 @@ class SettingsController extends Controller
         $ws->update(['storage_driver' => $data['driver'], 'storage_config' => $cfg]);
         Activity::record($ws, 'storage.updated', $data['driver']); // never log key values
 
-        return back()->with('success', 'Storage settings saved. Use Test connection to check them.');
+        return back()->with('success', $data['driver'] === 'r2'
+            ? 'Storage settings saved. Use Test connection to check them.' : 'Storage settings saved.');
     }
 
     public function testStorage(Request $r)

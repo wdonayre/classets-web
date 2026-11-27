@@ -6,7 +6,7 @@ namespace App\Storage;
 interface BlobStore
 {
     /** @return array{url:string, method:string, headers:array<string,string>} */
-    public function uploadLink(string $key, int $size, string $mime, int $ttl): array;
+    public function uploadLink(string $key, int $size, string $mime, int $ttl, ?string $sha256 = null): array;
 
     public function downloadLink(string $key, string $filename, int $ttl): string;
 
@@ -20,6 +20,9 @@ interface BlobStore
     public function read(string $key);
 
     public function delete(string $key): void;
+
+    /** Server-side copy inside the same bucket (no download through this server). */
+    public function copy(string $from, string $to): void;
 
     /** Quick round trip (write, read, delete) to check credentials. Returns an error message or null. */
     public function test(): ?string;

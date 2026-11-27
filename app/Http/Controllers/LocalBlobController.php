@@ -16,7 +16,10 @@ class LocalBlobController extends Controller
     private function key(Request $r): string
     {
         $key = (string) $r->query('k');
-        abort_unless(preg_match('#^f/[0-9a-f]{2}/[0-9a-f]{64}$#', $key), 404);
+        // Readable keys ("Photos/beach.jpg", ".uploads/<id>") or old "f/<xx>/<sha256>". The link is
+        // signed for this exact key; still refuse anything that could leave the storage folder.
+        abort_if($key === '' || str_starts_with($key, '/') || str_contains($key, "\0") || str_contains($key, '\\')
+            || in_array('..', explode('/', $key), true), 404);
 
         return $key;
     }
@@ -24,7 +27,7 @@ class LocalBlobController extends Controller
     private function prefix(Request $r): string
     {
         $p = (string) $r->query('p');
-        abort_unless(preg_match('/^ws\d+$/', $p), 404);
+        abort_unless(preg_match('/^(ws\d+|builtin)$/', $p), 404);
 
         return $p;
     }
@@ -43,7 +46,8 @@ class LocalBlobController extends Controller
         fclose($in);
         fclose($out);
 
-        if ($written !== $expected || hash_file('sha256', $tmp) !== basename($key)) {
+        $hash = (string) $r->query('h', str_starts_with($key, 'f/') ? basename($key) : '');
+        if ($written !== $expected || ($hash !== '' && hash_file('sha256', $tmp) !== $hash)) {
             @unlink($tmp);
 
             return response('Size or hash does not match the link.', 422);
