@@ -23,7 +23,7 @@ return [
     ],
 
     /* Step-by-step guide for connecting a Cloudflare R2 bucket, linked from Settings → Storage. */
-    'r2_guide_url' => env('CLASSETS_R2_GUIDE_URL', 'https://classets.thecakelabs.com/guides/r2-storage'),
+    'r2_guide_url' => env('CLASSETS_R2_GUIDE_URL', 'https://getclassets.com/guides/r2-storage'),
 
     /*
      * Proxies whose X-Forwarded-* headers are believed (comma-separated IPs/CIDRs), e.g. the
