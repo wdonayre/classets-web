@@ -23,7 +23,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => $user ? [
-                'user' => $user->only(['id', 'name', 'email']),
+                'user' => $user->only(['id', 'name', 'email']) + ['is_superadmin' => (bool) $user->is_superadmin],
                 'role' => $ws ? $user->roleIn($ws) : null,
                 'workspace' => $ws?->only(['id', 'name', 'kind']),
                 'workspaces' => $user->workspaces()->get(['workspaces.id', 'workspaces.name'])

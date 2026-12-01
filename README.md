@@ -49,19 +49,30 @@ Releases are tags: pushing `v1.2.3` makes the server's autodeploy job build that
 Roll back with `deploy.sh --base <site dir> --tag <older tag>`.
 
 Production `.env` needs at least: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`,
-MySQL `DB_*`, `CLASSETS_LOCAL_STORAGE=false`, the platform bucket `CLASSETS_R2_*` for built-in
-storage (without it every workspace has to bring its own R2 bucket) and `TRUSTED_PROXIES`
-when behind a proxy. Run Laravel's scheduler every minute (`php artisan schedule:run`) for
+MySQL `DB_*`, `CLASSETS_LOCAL_STORAGE=false` and `TRUSTED_PROXIES` when behind a proxy. The
+platform bucket for built-in storage is set by a superadmin in the web app (Admin → Global
+storage, stored encrypted in the database) or with `CLASSETS_R2_*` in `.env` as a fallback.
+Make your own account a superadmin on the server: `php artisan classets:superadmin you@example.com`
+(`--remove` takes it away; there is no web UI for this). Run Laravel's scheduler every minute (`php artisan schedule:run`) for
 the nightly `classets:storage-tidy` (recounts usage, removes abandoned uploads).
 
 ### Storage
 
-Each workspace picks one in Settings → Storage:
+- **Built-in** (every personal account, and organizations that choose it): the platform bucket,
+  under the workspace's own folder (`k7f3q9-william-donayre/`), limited to 7 GB by default
+  (Admin → Global storage; a superadmin can give one workspace more). Current files, older
+  versions and trash count; thumbnails (kept on this server) don't.
+- **Own R2 bucket** (organizations only, Settings → Storage): the owner's bucket and keys, no
+  Classets limit. Personal accounts can't use their own bucket. A superadmin sets whether a
+  workspace is personal or an organization (Admin → Organizations).
 
-- **Built-in**: the platform bucket, under the workspace's own folder (`k7f3q9-william-donayre/`),
-  limited to `CLASSETS_BUILTIN_LIMIT_GB` (6 GB). Current files, older versions and trash count;
-  thumbnails (kept on this server) don't.
-- **Own R2 bucket**: the owner's bucket and keys, no Classets limit.
+### Platform admin (superadmins)
+
+Admin → Users lists every account with storage used, bandwidth over the last 30 days and
+devices; each person's page shows their workspaces, devices and daily transfers. Admin →
+Organizations lists workspaces by size with storage mode filters. Bandwidth comes from
+Classets' own records (`transfer_days`): an upload counts when committed, a download when its
+link is handed out. Admins see sizes and counts, never file names. Their actions go to `admin_log`.
 
 Objects are readable inside that root: `Photos/beach.jpg` (current), `.versions/<file id>/3-beach.jpg`,
 `.trash/<file id>/beach.jpg`, `.uploads/<id>` (in flight). Uploads go to `.uploads/` and the server

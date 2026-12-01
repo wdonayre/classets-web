@@ -12,26 +12,28 @@ interface Props extends SharedProps {
         driver: Driver; ready: boolean; account_id: string; bucket: string; access_key_id: string; has_secret: boolean;
         folder: string | null; builtin_bucket: string | null;
     };
-    localAllowed: boolean;
+    drivers: Driver[];
     builtinAvailable: boolean;
     canSwitch: boolean;
     r2GuideUrl: string;
     usage: {
-        current: number; versions: number; trash: number; total: number; limit: number | null; warn_percent: number;
+        current: number; versions: number; trash: number; total: number; limit: number | null; builtin_limit: number; warn_percent: number;
         files: number; estimate_usd: number;
     };
     isOwner: boolean;
 }
 
 export default function Settings() {
-    const { workspace, storage, localAllowed, builtinAvailable, canSwitch, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
-    const ws = useForm({ name: workspace.name, kind: workspace.kind, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
+    const { workspace, storage, drivers, canSwitch, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
+    const personal = workspace.kind === 'personal';
+    const ws = useForm({ name: workspace.name, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
     const st = useForm({ driver: storage.driver as Driver, account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
-    const options: { id: Driver; icon: string; title: string; text: string }[] = [
-        ...(builtinAvailable ? [{ id: 'builtin' as Driver, icon: 'cloud', title: 'Built-in storage', text: `Stored by Classets. Up to ${bytes(usage.limit ?? 6e9)}, nothing to set up.` }] : []),
-        { id: 'r2', icon: 'key', title: 'My own R2 bucket', text: 'Your Cloudflare account, no Classets limit. Cloudflare bills you (about $0.015 per GB a month after 10 GB).' },
-        ...(localAllowed ? [{ id: 'local' as Driver, icon: 'server', title: 'This server (testing)', text: "Kept on the web server's own disk. For development only." }] : []),
+    const all: { id: Driver; icon: string; title: string; text: string }[] = [
+        { id: 'builtin', icon: 'cloud', title: 'Built-in storage', text: `Stored by Classets. Up to ${bytes(usage.builtin_limit)}, nothing to set up.` },
+        { id: 'r2', icon: 'key', title: 'Our own R2 bucket', text: 'Your Cloudflare account, no Classets limit. Cloudflare bills you (about $0.015 per GB a month after 10 GB).' },
+        { id: 'local', icon: 'server', title: 'This server (testing)', text: "Kept on the web server's own disk. For development only." },
     ];
+    const options = all.filter((o) => drivers.includes(o.id) || o.id === storage.driver);
     const statusBadge = (id: Driver) =>
         storage.driver === id
             ? <span className={`badge ${storage.ready ? 'b-ok' : 'b-warn'}`}>{storage.ready ? 'In use' : 'Not set up'}</span>
@@ -53,6 +55,26 @@ export default function Settings() {
                         <h2 id="st-h" className="h2" style={{ flex: 1 }}>Storage</h2>
                         <span className={`badge ${storage.ready ? 'b-ok' : 'b-mute'}`}>{storage.ready ? options.find((o) => o.id === storage.driver)?.title : 'Not set up'}</span>
                     </div>
+                    {personal ? (
+                        <div className="stack">
+                            <div className="opt on" style={{ cursor: 'default' }}>
+                                <span className="opt-ic"><Icon name="cloud" size={16} /></span>
+                                <span className="opt-body">
+                                    <span className="h3">Free storage, {bytes(usage.limit ?? usage.builtin_limit)}</span>
+                                    <span className="sup" style={{ lineHeight: '18px' }}>Included with your personal account. Nothing to set up, no keys, no bill.</span>
+                                </span>
+                                {statusBadge(storage.driver)}
+                            </div>
+                            {storage.driver !== 'builtin' && (
+                                <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>This workspace still keeps its files in the bucket it used before. They move to free storage with the move tool that's coming soon.</p>
+                            )}
+                            <dl className="kv">
+                                <dt className="sub">Your folder</dt><dd className="mono">{storage.folder ? `${storage.folder}/` : 'created on your first upload'}</dd>
+                                <dt className="sub">Layout</dt><dd className="mono">{storage.folder ?? '<your folder>'}/Photos/2026/beach.jpg</dd>
+                            </dl>
+                            <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Devices never get storage keys. Every upload and download uses a one-file link that expires in 10 minutes.</p>
+                        </div>
+                    ) : (
                     <form
                         className="stack"
                         onSubmit={(e) => {
@@ -122,12 +144,13 @@ export default function Settings() {
                             </div>
                         </fieldset>
                     </form>
+                    )}
                 </section>
 
                 <section className="card card-pad" aria-labelledby="ws-h">
                     <div className="row">
-                        <h2 id="ws-h" className="h2" style={{ flex: 1 }}>Workspace &amp; sign-in</h2>
-                        <span className={`badge ${clauthEnabled ? 'b-info' : 'b-mute'}`}>{clauthEnabled ? 'Clauth available' : 'Clauth not set up'}</span>
+                        <h2 id="ws-h" className="h2" style={{ flex: 1 }}>{personal ? 'Workspace' : <>Workspace &amp; sign-in</>}</h2>
+                        {!personal && <span className={`badge ${clauthEnabled ? 'b-info' : 'b-mute'}`}>{clauthEnabled ? 'Clauth available' : 'Clauth not set up'}</span>}
                     </div>
                     <form
                         className="stack"
@@ -138,11 +161,12 @@ export default function Settings() {
                     >
                         <fieldset disabled={!isOwner} style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
                             <label className="lbl" htmlFor="wsname">Name<input id="wsname" className="inp" value={ws.data.name} onChange={(e) => ws.setData('name', e.target.value)} /></label>
-                            <div className="seg" role="group" aria-label="Workspace kind">
-                                <button type="button" className={ws.data.kind === 'personal' ? 'on' : ''} onClick={() => ws.setData('kind', 'personal')}>Personal</button>
-                                <button type="button" className={ws.data.kind === 'organization' ? 'on' : ''} onClick={() => ws.setData('kind', 'organization')}>Organization</button>
-                            </div>
-                            {ws.data.kind === 'organization' && (
+                            <p className="sup" style={{ margin: 0 }}>
+                                {personal
+                                    ? <>Personal account. Need a company workspace with your own storage and Clauth sign-in? <a href="https://getclassets.com/organizations" target="_blank" rel="noopener noreferrer">Classets for organizations</a>.</>
+                                    : 'Organization workspace.'}
+                            </p>
+                            {!personal && (
                                 <>
                                     <label className="lbl" htmlFor="domain">
                                         Company email domain

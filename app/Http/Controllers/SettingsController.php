@@ -34,16 +34,17 @@ class SettingsController extends Controller
                 'access_key_id' => isset($cfg['access_key_id']) ? substr($cfg['access_key_id'], 0, 6).'…' : '',
                 'has_secret' => ! empty($cfg['secret_access_key']),
                 'folder' => $ws->storage_driver === 'builtin' ? $ws->storageFolder() : null,
-                'builtin_bucket' => StorageManager::platformConfigured() ? config('classets.builtin.bucket') : null,
+                'builtin_bucket' => StorageManager::platformBucket(),
             ],
-            'localAllowed' => StorageManager::localAllowed(),
+            'drivers' => StorageManager::allowedDrivers($ws),
             'builtinAvailable' => StorageManager::builtinAvailable(),
             'canSwitch' => ! Blob::where('workspace_id', $ws->id)->exists(),
             'r2GuideUrl' => config('classets.r2_guide_url'),
             'usage' => [
                 ...Quota::breakdown($ws),
                 'limit' => StorageManager::limit($ws),
-                'warn_percent' => (int) config('classets.builtin.warn_percent'),
+                'builtin_limit' => StorageManager::defaultLimit(),
+                'warn_percent' => StorageManager::warnPercent(),
                 'files' => FileEntry::where('workspace_id', $ws->id)->whereNotNull('current_version_id')->count(),
                 'estimate_usd' => round(max(0, $gb - 10) * 0.015, 2),
             ],
@@ -54,16 +55,20 @@ class SettingsController extends Controller
     public function workspace(Request $r)
     {
         $ws = $this->requireOwner($r);
+        // The kind (personal / organization) is set by a superadmin, not here: organizations are
+        // the commercial edition and are the only ones that may bring their own bucket.
         $data = $r->validate([
             'name' => 'required|string|max:80',
-            'kind' => 'required|in:personal,organization',
             'clauth_domain' => 'nullable|string|max:120|regex:/^[a-z0-9.-]+\.[a-z]{2,}$/i',
             'require_clauth' => 'boolean',
         ]);
         $data['clauth_domain'] = $data['clauth_domain'] ? strtolower($data['clauth_domain']) : null;
         $data['require_clauth'] = (bool) ($data['require_clauth'] ?? false) && $data['clauth_domain'];
+        if ($ws->kind === 'personal') {
+            unset($data['clauth_domain'], $data['require_clauth']);
+        }
         $ws->update($data);
-        Activity::record($ws, 'workspace.updated', $ws->name, ['require_clauth' => $data['require_clauth']]);
+        Activity::record($ws, 'workspace.updated', $ws->name, ['require_clauth' => (bool) ($data['require_clauth'] ?? false)]);
 
         return back()->with('success', 'Workspace saved.');
     }
@@ -72,9 +77,7 @@ class SettingsController extends Controller
     {
         $ws = $this->requireOwner($r);
         $data = $r->validate([
-            'driver' => 'required|in:'.implode(',', array_filter([
-                StorageManager::builtinAvailable() ? 'builtin' : null, 'r2', StorageManager::localAllowed() ? 'local' : null,
-            ])),
+            'driver' => 'required|in:'.implode(',', StorageManager::allowedDrivers($ws)),
             'account_id' => 'required_if:driver,r2|nullable|string|max:64',
             'bucket' => 'required_if:driver,r2|nullable|string|max:63',
             'access_key_id' => 'nullable|string|max:128',

@@ -38,6 +38,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'That email and password don\'t match an account.']);
         }
         $r->session()->regenerate();
+        $r->user()->forceFill(['last_sign_in_at' => now()])->saveQuietly();
 
         return redirect()->intended('/files');
     }

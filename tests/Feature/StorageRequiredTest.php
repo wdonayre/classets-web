@@ -7,7 +7,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
-/** With CLASSETS_LOCAL_STORAGE=false nothing is kept on this server until a workspace adds R2. */
+/** With CLASSETS_LOCAL_STORAGE=false nothing is kept on this server: personal accounts wait for the
+ *  platform bucket, organizations may add their own R2. */
 class StorageRequiredTest extends TestCase
 {
     use RefreshDatabase;
@@ -18,11 +19,18 @@ class StorageRequiredTest extends TestCase
         config(['classets.local_storage' => false]);
         $u = app(Workspaces::class)->register('Owner', 'owner@example.com', 'correct-horse-battery');
         $this->actingAs($u);
+        $this->get('/files/My%20files')->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('storageReady', false));
+        $this->post('/settings/storage', [
+            'driver' => 'r2', 'account_id' => 'acc123', 'bucket' => 'files',
+            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+        ])->assertSessionHasErrors('driver');
 
+        $u->workspace()->forceFill(['kind' => 'organization'])->save();
         $this->get('/files/My%20files')->assertOk()
             ->assertInertia(fn (Assert $p) => $p->where('storageReady', false));
         $this->get('/settings')->assertOk()
-            ->assertInertia(fn (Assert $p) => $p->where('localAllowed', false)
+            ->assertInertia(fn (Assert $p) => $p->where('drivers', ['builtin', 'r2'])
                 ->where('r2GuideUrl', 'https://getclassets.com/guides/r2-storage'));
 
         $this->postJson('/web-upload/intent', [

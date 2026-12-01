@@ -18,7 +18,7 @@ export default function SignIn() {
                     </div>
                     <h1 className="display">Your files, on every device you trust.</h1>
                     <ul className="sub auth-points">
-                        <li>Sync to your own cloud storage, or straight between your devices.</li>
+                        <li>7 GB of cloud storage free, synced to every device you approve.</li>
                         <li>Every device is approved by a person before it gets a single file.</li>
                         <li>Teams sign in through their organization with Clauth.</li>
                     </ul>

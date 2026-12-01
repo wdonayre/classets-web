@@ -58,7 +58,7 @@ class BuiltinStorageTest extends TestCase
         $this->assertSame('builtin', $ws->storage_driver);
         $this->get('/settings')->assertOk()->assertInertia(fn (Assert $p) => $p
             ->where('storage.driver', 'builtin')->where('storage.ready', true)
-            ->where('usage.limit', 6_000_000_000)->where('canSwitch', true));
+            ->where('usage.limit', 7_000_000_000)->where('drivers', ['builtin'])->where('canSwitch', true));
         $this->assertMatchesRegularExpression('/^[a-z0-9]{6}-william-donayre$/', $ws->fresh()->storage_folder);
         $this->assertStringNotContainsString('example.com', $ws->fresh()->storage_folder);
     }
@@ -137,24 +137,39 @@ class BuiltinStorageTest extends TestCase
         $this->upload('My files/b.txt', 'more than eight');
     }
 
-    public function test_own_bucket_has_no_limit_and_switching_waits_while_files_exist(): void
+    public function test_personal_accounts_cannot_use_their_own_bucket(): void
     {
-        $this->upload('My files/a.txt', 'hello');
         $this->post('/settings/storage', [
             'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'personal-classets',
             'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
-        ])->assertSessionHas('error');
+        ])->assertSessionHasErrors('driver');
+        // The kind can't be changed from Settings either (only a superadmin sets it).
+        $this->post('/settings/workspace', ['name' => 'Mine', 'kind' => 'organization'])->assertSessionHasNoErrors();
+        $this->assertSame('personal', $this->u->workspace()->fresh()->kind);
         $this->assertSame('builtin', $this->u->workspace()->fresh()->storage_driver);
+    }
+
+    public function test_organizations_may_use_their_own_bucket_until_they_have_files(): void
+    {
+        $ws = $this->u->workspace();
+        $ws->forceFill(['kind' => 'organization'])->save();
+        $this->upload('My files/a.txt', 'hello');
+        $this->post('/settings/storage', [
+            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'org-classets',
+            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+        ])->assertSessionHas('error');
+        $this->assertSame('builtin', $ws->fresh()->storage_driver);
 
         $other = app(Workspaces::class)->register('Maria', 'maria@example.com', 'correct-horse-battery');
+        $other->workspace()->forceFill(['kind' => 'organization'])->save();
         $this->actingAs($other)->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'personal-classets',
+            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'org-classets',
             'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
         ])->assertSessionHas('success');
-        $ws = $other->workspace()->fresh();
-        $this->assertSame('r2', $ws->storage_driver);
-        $this->assertNull(\App\Storage\StorageManager::limit($ws));
-        $this->assertSame('Photos/beach.jpg', \App\Storage\Keys::file($ws, 'Photos/beach.jpg'));
+        $ows = $other->workspace()->fresh();
+        $this->assertSame('r2', $ows->storage_driver);
+        $this->assertNull(\App\Storage\StorageManager::limit($ows));
+        $this->assertSame('Photos/beach.jpg', \App\Storage\Keys::file($ows, 'Photos/beach.jpg'));
     }
 
     public function test_tidy_recounts_usage(): void

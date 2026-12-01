@@ -138,6 +138,7 @@ class FileService
                 $version = $this->createVersion($ws, $user, $device, $upload->path, $folder, $blob, $upload->mime,
                     $upload->modified_at?->toIso8601String());
                 $upload->update(['completed_at' => now()]);
+                Transfers::up($ws, $user, $device, (int) $upload->size);
 
                 return $version;
             },
@@ -338,9 +339,12 @@ class FileService
         return ['files' => $files, 'bytes' => $bytes];
     }
 
-    public function downloadLink(Workspace $ws, FileVersion $version): string
+    public function downloadLink(Workspace $ws, FileVersion $version, ?User $user = null, ?Device $device = null): string
     {
-        return StorageManager::for($ws)->downloadLink($version->blob->key(), $version->file->name, self::LINK_TTL);
+        $link = StorageManager::for($ws)->downloadLink($version->blob->key(), $version->file->name, self::LINK_TTL);
+        Transfers::down($ws, $user, $device, (int) $version->blob->size);
+
+        return $link;
     }
 
     public static function guessMime(string $path): string

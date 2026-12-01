@@ -11,15 +11,17 @@ return [
     /*
      * Built-in storage: one platform R2 bucket shared by every workspace that doesn't bring its
      * own, each in its own folder ("<id>-<slug>/"), with a size limit. Keys stay on this server.
+     * Personal workspaces always use it; only organizations may connect their own bucket.
+     * A superadmin can set all of these in the web app (Admin → Global storage); values saved
+     * there win over these .env fallbacks.
      */
     'builtin' => [
         'account_id' => env('CLASSETS_R2_ACCOUNT_ID'),
         'bucket' => env('CLASSETS_R2_BUCKET', 'classets'),
         'access_key_id' => env('CLASSETS_R2_ACCESS_KEY_ID'),
         'secret_access_key' => env('CLASSETS_R2_SECRET_ACCESS_KEY'),
-        'limit_gb' => (float) env('CLASSETS_BUILTIN_LIMIT_GB', 6),   // per workspace, 1 GB = 10^9 bytes
+        'limit_gb' => (float) env('CLASSETS_BUILTIN_LIMIT_GB', 7),   // per workspace, 1 GB = 10^9 bytes
         'warn_percent' => (int) env('CLASSETS_BUILTIN_WARN_PERCENT', 80),
-        'default_for_new' => (bool) env('CLASSETS_BUILTIN_FOR_NEW', true), // new sign-ups start on built-in
     ],
 
     /* Step-by-step guide for connecting a Cloudflare R2 bucket, linked from Settings → Storage. */

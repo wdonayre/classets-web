@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // The local blob links are signed one-object URLs used by devices; no session or CSRF.
         $middleware->validateCsrfTokens(except: ['blob/*']);
+        $middleware->alias(['superadmin' => \App\Http\Middleware\Superadmin::class]);
         $middleware->redirectGuestsTo('/sign-in');
         $middleware->redirectUsersTo('/files');
     })

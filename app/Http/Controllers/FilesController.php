@@ -85,7 +85,7 @@ class FilesController extends Controller
             'canCreateTop' => $user->canManage($ws),
             'storageBytes' => (int) $ws->bytes_used,
             'storageLimit' => StorageManager::limit($ws),
-            'warnPercent' => (int) config('classets.builtin.warn_percent'),
+            'warnPercent' => StorageManager::warnPercent(),
             'r2GuideUrl' => config('classets.r2_guide_url'),
             'storageReady' => StorageManager::ready($ws),
         ]);
@@ -167,7 +167,7 @@ class FilesController extends Controller
         abort_unless($file->workspace_id === $ws->id && $this->access->canView($r->user(), $file->folder), 404);
         Activity::record($ws, 'file.downloaded', $file->path, ['version' => $version->number]);
 
-        return redirect()->away($this->files->downloadLink($ws, $version));
+        return redirect()->away($this->files->downloadLink($ws, $version, $r->user()));
     }
 
     public function trash(Request $r, FileEntry $file)

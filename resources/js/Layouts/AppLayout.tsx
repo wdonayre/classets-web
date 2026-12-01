@@ -13,6 +13,12 @@ const NAV = [
     { href: '/settings', label: 'Settings', icon: 'settings', match: '/settings' },
 ];
 
+const ADMIN_NAV = [
+    { href: '/admin/users', label: 'Users', icon: 'users', match: '/admin/users' },
+    { href: '/admin/organizations', label: 'Organizations', icon: 'server', match: '/admin/organizations' },
+    { href: '/admin/storage', label: 'Global storage', icon: 'cloud', match: '/admin/storage' },
+];
+
 export default function AppLayout({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
     const { auth, flash } = usePage<SharedProps>().props;
     const path = usePage().url;
@@ -42,6 +48,17 @@ export default function AppLayout({ title, children, aside }: { title: string; c
                             {n.label}
                         </Link>
                     ))}
+                    {auth?.user.is_superadmin && (
+                        <>
+                            <span className="eyebrow side-group">Platform admin</span>
+                            {ADMIN_NAV.map((n) => (
+                                <Link key={n.href} href={n.href} className={`nav ${path.startsWith(n.match) ? 'on' : ''}`}>
+                                    <Icon name={n.icon} />
+                                    {n.label}
+                                </Link>
+                            ))}
+                        </>
+                    )}
                     {auth && auth.workspaces.length > 1 && (
                         <label className="lbl side-switch" htmlFor="ws-switch">
                             <span className="eyebrow">Workspace</span>

@@ -200,7 +200,7 @@ class SyncController extends Controller
             return response()->json(['error' => 'forbidden'], 403);
         }
 
-        return response()->json(['url' => $this->files->downloadLink($d->workspace, $v), 'expires_in' => FileService::LINK_TTL]);
+        return response()->json(['url' => $this->files->downloadLink($d->workspace, $v, $d->user, $d), 'expires_in' => FileService::LINK_TTL]);
     }
 
     public function delete(Request $r): JsonResponse

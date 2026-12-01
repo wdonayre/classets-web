@@ -202,7 +202,9 @@ export default function FilesIndex() {
                 <div className="card card-pad row" role="status" style={{ gap: 10 }}>
                     <Icon name="shield" size={16} />
                     <span style={{ flex: 1 }}>
-                        {auth?.role === 'owner'
+                        {auth?.workspace?.kind === 'personal'
+                            ? 'Your free storage is being switched on. Uploads open shortly.'
+                            : auth?.role === 'owner'
                             ? <>Connect your Cloudflare R2 bucket to start uploading. <Link href="/settings">Open Settings</Link> · <a href={r2GuideUrl} target="_blank" rel="noopener noreferrer">How to set up R2</a></>
                             : 'Uploads open once the owner connects cloud storage.'}
                     </span>
@@ -216,7 +218,7 @@ export default function FilesIndex() {
                         {storageFull
                             ? <><strong>Your {bytes(storageLimit)} of built-in storage is full.</strong> New uploads from the web and your devices are paused; downloads still work.</>
                             : <><strong>{Math.round(usedPct)}% of your {bytes(storageLimit)} is used.</strong> Uploads stop at {bytes(storageLimit)}.</>}
-                        {' '}<Link href="/trash">Empty the trash</Link>{auth?.role === 'owner' && <> or see <Link href="/settings">storage options</Link></>}.
+                        {' '}<Link href="/trash">Empty the trash</Link>{auth?.role === 'owner' && auth?.workspace?.kind !== 'personal' && <> or see <Link href="/settings">storage options</Link></>}.
                     </span>
                 </div>
             )}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\ApproveController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DevicesController;
@@ -59,6 +60,18 @@ Route::middleware('auth')->group(function () {
     Route::post('/settings/workspace', [SettingsController::class, 'workspace']);
     Route::post('/settings/storage', [SettingsController::class, 'storage']);
     Route::post('/settings/storage/test', [SettingsController::class, 'testStorage']);
+});
+
+// Platform admin: superadmins only (everyone else gets 404). Set with `php artisan classets:superadmin`.
+Route::middleware(['auth', 'superadmin'])->prefix('admin')->group(function () {
+    Route::get('/', fn () => redirect('/admin/users'));
+    Route::get('/users', [AdminController::class, 'users']);
+    Route::get('/users/{user}', [AdminController::class, 'user']);
+    Route::get('/organizations', [AdminController::class, 'organizations']);
+    Route::post('/workspaces/{workspace}', [AdminController::class, 'updateWorkspace']);
+    Route::get('/storage', [AdminController::class, 'storage']);
+    Route::post('/storage', [AdminController::class, 'saveStorage']);
+    Route::post('/storage/test', [AdminController::class, 'testStorage']);
 });
 
 // Local storage stand-in: signed, expiring, one-object links (see LocalBlobStore).
