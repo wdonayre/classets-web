@@ -69,25 +69,44 @@ class AdminTest extends TestCase
     public function test_global_storage_is_saved_encrypted_and_never_sent_back(): void
     {
         $this->actingAs($this->admin)->post('/admin/storage', [
-            'account_id' => 'abc123', 'bucket' => 'classets', 'access_key_id' => 'AKIDTEST1234',
-            'secret_access_key' => 'not-a-real-secret', 'limit_gb' => 7, 'warn_percent' => 80,
+            'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'classets', 'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
+            'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', 'limit_gb' => 7, 'warn_percent' => 80,
         ])->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertTrue(StorageManager::platformConfigured());
         $raw = DB::table('platform_settings')->where('key', 'r2.secret_access_key')->value('value');
-        $this->assertStringNotContainsString('not-a-real-secret', $raw);
+        $this->assertStringNotContainsString('5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', $raw);
 
         $page = $this->get('/admin/storage')->assertOk();
-        $this->assertStringNotContainsString('not-a-real-secret', $page->getContent());
-        $this->assertStringNotContainsString('AKIDTEST1234', $page->getContent());
+        $this->assertStringNotContainsString('5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', $page->getContent());
+        $this->assertStringNotContainsString('0f1e2d3c4b5a69788796a5b4c3d2e1f0', $page->getContent());
         $page->assertInertia(fn (Assert $p) => $p->where('settings.has_secret', true)->where('configured', true));
-        $this->assertStringNotContainsString('not-a-real-secret', (string) DB::table('admin_log')->pluck('meta')->implode(' '));
+        $this->assertStringNotContainsString('5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', (string) DB::table('admin_log')->pluck('meta')->implode(' '));
 
         // Saving again without retyping keeps the keys; a new limit applies to everyone without their own.
-        $this->post('/admin/storage', ['account_id' => 'abc123', 'bucket' => 'classets', 'access_key_id' => 'AKIDTE…',
+        $this->post('/admin/storage', ['account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'classets', 'access_key_id' => '0f1e2d…',
             'secret_access_key' => '', 'limit_gb' => 10, 'warn_percent' => 90])->assertSessionHasNoErrors();
         PlatformSettings::forget();
-        $this->assertSame('AKIDTEST1234', PlatformSettings::get('r2.access_key_id'));
+        $this->assertSame('0f1e2d3c4b5a69788796a5b4c3d2e1f0', PlatformSettings::get('r2.access_key_id'));
         $this->assertSame(10_000_000_000, StorageManager::limit($this->maria->workspace()));
+    }
+
+    public function test_global_storage_refuses_keys_with_the_wrong_shape(): void
+    {
+        $acc = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+        $base = ['bucket' => 'classets', 'limit_gb' => 7, 'warn_percent' => 80];
+        $this->actingAs($this->admin);
+
+        // The real mistake seen in production: one 32-character value pasted into all three fields.
+        $this->post('/admin/storage', $base + ['account_id' => $acc, 'access_key_id' => $acc, 'secret_access_key' => $acc])
+            ->assertSessionHasErrors(['secret_access_key']);
+        $this->post('/admin/storage', $base + ['account_id' => $acc, 'access_key_id' => $acc, 'secret_access_key' => str_repeat('5e', 32)])
+            ->assertSessionHasErrors(['access_key_id']);
+        $this->post('/admin/storage', $base + ['account_id' => $acc, 'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0',
+            'secret_access_key' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0'.str_repeat('a', 32)])
+            ->assertSessionHasErrors(['access_key_id']);
+        $this->post('/admin/storage', $base + ['account_id' => 'abc123', 'access_key_id' => 'AKID', 'secret_access_key' => ''])
+            ->assertSessionHasErrors(['account_id', 'access_key_id']);
+        $this->assertFalse(StorageManager::platformConfigured());
     }
 
     public function test_superadmin_sets_kind_and_a_per_workspace_limit(): void

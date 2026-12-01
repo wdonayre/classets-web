@@ -22,8 +22,8 @@ class StorageRequiredTest extends TestCase
         $this->get('/files/My%20files')->assertOk()
             ->assertInertia(fn (Assert $p) => $p->where('storageReady', false));
         $this->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc123', 'bucket' => 'files',
-            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+            'driver' => 'r2', 'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'files',
+            'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e',
         ])->assertSessionHasErrors('driver');
 
         $u->workspace()->forceFill(['kind' => 'organization'])->save();
@@ -40,8 +40,8 @@ class StorageRequiredTest extends TestCase
         // Local can't be chosen; R2 can.
         $this->post('/settings/storage', ['driver' => 'local'])->assertSessionHasErrors('driver');
         $this->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc123', 'bucket' => 'files',
-            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+            'driver' => 'r2', 'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'files',
+            'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e',
         ])->assertSessionHasNoErrors();
         $this->get('/files/My%20files')->assertInertia(fn (Assert $p) => $p->where('storageReady', true));
     }

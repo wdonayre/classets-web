@@ -51,6 +51,7 @@ export default function AdminStorage() {
                             <span>Access key ID{SRC(source.access_key_id)}</span>
                             <input id="akid" className="inp mono" value={f.data.access_key_id} onChange={(e) => f.setData('access_key_id', e.target.value)} autoComplete="off" />
                         </label>
+                        {f.errors.access_key_id && <p className="err">{f.errors.access_key_id}</p>}
                         <label className="lbl" htmlFor="secret">
                             <span>Secret access key{SRC(source.secret_access_key)}</span>
                             <input id="secret" className="inp mono" type="password" autoComplete="new-password"
@@ -58,6 +59,7 @@ export default function AdminStorage() {
                                 value={f.data.secret_access_key} onChange={(e) => f.setData('secret_access_key', e.target.value)} />
                             <span className="sup" style={{ fontWeight: 400, lineHeight: '18px' }}>Stored encrypted on this server. Never shown again, never sent to devices or browsers. Use a token limited to this bucket, and allow PUT and GET from this site in the bucket's CORS rules.</span>
                         </label>
+                        {f.errors.secret_access_key && <p className="err">{f.errors.secret_access_key}</p>}
 
                         <h3 className="h3" style={{ margin: '6px 0 0' }}>Free storage per account</h3>
                         <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>

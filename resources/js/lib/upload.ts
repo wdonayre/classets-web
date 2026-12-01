@@ -17,7 +17,11 @@ function put(url: string, method: string, headers: Record<string, string>, file:
         Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
         xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
         xhr.onload = () => (xhr.status < 300 ? resolve() : reject(new Error(`Storage refused the upload (${xhr.status}).`)));
-        xhr.onerror = () => reject(new Error('Network error while uploading.'));
+        // The browser hides why a cross-site request failed: it is either the connection, or the
+        // storage refusing it (wrong keys, or the bucket not allowing this site in its CORS rule).
+        xhr.onerror = () => reject(new Error(navigator.onLine
+            ? 'The storage didn\'t accept the upload. If this keeps happening, an admin needs to check the storage settings.'
+            : 'You\'re offline. Check your connection and try again.'));
         xhr.send(file);
     });
 }

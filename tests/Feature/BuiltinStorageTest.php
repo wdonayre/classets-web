@@ -140,8 +140,8 @@ class BuiltinStorageTest extends TestCase
     public function test_personal_accounts_cannot_use_their_own_bucket(): void
     {
         $this->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'personal-classets',
-            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+            'driver' => 'r2', 'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'personal-classets',
+            'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e',
         ])->assertSessionHasErrors('driver');
         // The kind can't be changed from Settings either (only a superadmin sets it).
         $this->post('/settings/workspace', ['name' => 'Mine', 'kind' => 'organization'])->assertSessionHasNoErrors();
@@ -155,16 +155,16 @@ class BuiltinStorageTest extends TestCase
         $ws->forceFill(['kind' => 'organization'])->save();
         $this->upload('My files/a.txt', 'hello');
         $this->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'org-classets',
-            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+            'driver' => 'r2', 'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'org-classets',
+            'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e',
         ])->assertSessionHas('error');
         $this->assertSame('builtin', $ws->fresh()->storage_driver);
 
         $other = app(Workspaces::class)->register('Maria', 'maria@example.com', 'correct-horse-battery');
         $other->workspace()->forceFill(['kind' => 'organization'])->save();
         $this->actingAs($other)->post('/settings/storage', [
-            'driver' => 'r2', 'account_id' => 'acc', 'bucket' => 'org-classets',
-            'access_key_id' => 'AKIDTEST', 'secret_access_key' => 'not-a-real-secret',
+            'driver' => 'r2', 'account_id' => 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'bucket' => 'org-classets',
+            'access_key_id' => '0f1e2d3c4b5a69788796a5b4c3d2e1f0', 'secret_access_key' => '5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e',
         ])->assertSessionHas('success');
         $ows = $other->workspace()->fresh();
         $this->assertSame('r2', $ows->storage_driver);

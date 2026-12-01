@@ -133,6 +133,7 @@ export default function Settings() {
                                         <input id="secret" className="inp mono" type="password" autoComplete="new-password" placeholder={storage.has_secret ? 'Saved. Paste a new one to replace it.' : ''} value={st.data.secret_access_key} onChange={(e) => st.setData('secret_access_key', e.target.value)} />
                                         <span className="sup" style={{ fontWeight: 400, lineHeight: '18px' }}>Stored encrypted on this server. Never shown again, never sent to devices or browsers. Use a token limited to this one bucket, and add a CORS rule allowing PUT and GET from this site for browser uploads.</span>
                                     </label>
+                                    {(st.errors.account_id || st.errors.access_key_id || st.errors.secret_access_key) && <p className="err">{st.errors.account_id ?? st.errors.access_key_id ?? st.errors.secret_access_key}</p>}
                                     <p className="sup" style={{ margin: 0, lineHeight: '18px' }}>Files are stored by their path, e.g. <span className="mono">Photos/2026/beach.jpg</span>; older versions go in <span className="mono">.versions/</span> and deleted files in <span className="mono">.trash/</span>.</p>
                                 </>
                             )}

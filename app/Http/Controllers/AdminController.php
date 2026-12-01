@@ -8,6 +8,7 @@ use App\Models\Workspace;
 use App\Services\AdminLog;
 use App\Services\PlatformSettings;
 use App\Storage\R2BlobStore;
+use App\Storage\R2Keys;
 use App\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -165,13 +166,14 @@ class AdminController extends Controller
     public function saveStorage(Request $r)
     {
         $data = $r->validate([
-            'account_id' => 'nullable|string|max:64|regex:/^[a-f0-9]*$/i',
+            ...R2Keys::rules(),
             'bucket' => 'required|string|min:3|max:63|regex:/^[a-z0-9][a-z0-9-]*[a-z0-9]$/',
-            'access_key_id' => 'nullable|string|max:128',
-            'secret_access_key' => 'nullable|string|max:256',
             'limit_gb' => 'required|numeric|min:0.1|max:100000',
             'warn_percent' => 'required|integer|min:1|max:99',
-        ]);
+        ], R2Keys::messages());
+        if ($dup = R2Keys::duplicate($data['account_id'] ?? null, $data['access_key_id'] ?? null, $data['secret_access_key'] ?? null)) {
+            return back()->withErrors(['access_key_id' => $dup]);
+        }
         PlatformSettings::set('r2.account_id', $data['account_id'] ?? '');
         PlatformSettings::set('r2.bucket', $data['bucket']);
         if (! empty($data['access_key_id']) && ! str_ends_with($data['access_key_id'], '…')) {

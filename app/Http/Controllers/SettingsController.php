@@ -9,6 +9,7 @@ use App\Models\FileEntry;
 use App\Services\Quota;
 use App\Models\Workspace;
 use App\Storage\StorageManager;
+use App\Storage\R2Keys;
 use App\Storage\StorageNotSet;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -78,11 +79,13 @@ class SettingsController extends Controller
         $ws = $this->requireOwner($r);
         $data = $r->validate([
             'driver' => 'required|in:'.implode(',', StorageManager::allowedDrivers($ws)),
-            'account_id' => 'required_if:driver,r2|nullable|string|max:64',
+            ...R2Keys::rules('required_if:driver,r2'),
             'bucket' => 'required_if:driver,r2|nullable|string|max:63',
-            'access_key_id' => 'nullable|string|max:128',
-            'secret_access_key' => 'nullable|string|max:256',
-        ]);
+        ], R2Keys::messages());
+        if ($data['driver'] === 'r2'
+            && ($dup = R2Keys::duplicate($data['account_id'] ?? null, $data['access_key_id'] ?? null, $data['secret_access_key'] ?? null))) {
+            return back()->withErrors(['access_key_id' => $dup]);
+        }
         if ($data['driver'] !== $ws->storage_driver && Blob::where('workspace_id', $ws->id)->exists()) {
             // Moving stored files between buckets comes in a later update (a background move job).
             return back()->with('error', 'This workspace already has files, so its storage can\'t be switched yet. Moving files between storage options is coming soon.');
