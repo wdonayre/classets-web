@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\CurrentWorkspace;
+use App\Models\Tag;
 use App\Models\Activity;
 use App\Models\Blob;
 use App\Models\FileEntry;
@@ -50,6 +51,10 @@ class SettingsController extends Controller
                 'estimate_usd' => round(max(0, $gb - 10) * 0.015, 2),
             ],
             'isOwner' => $r->user()->roleIn($ws) === 'owner',
+            'tags' => $r->user()->canManage($ws)
+                ? Tag::where('workspace_id', $ws->id)->withCount('files')->orderBy('name')->get()
+                    ->map(fn (Tag $t) => $t->toCard() + ['count' => $t->files_count])->values()
+                : null,
         ]);
     }
 

@@ -10,6 +10,7 @@ use App\Models\FileEntry;
 use App\Models\FileVersion;
 use App\Models\Folder;
 use App\Models\Pairing;
+use App\Services\FileSearch;
 use App\Services\Access;
 use App\Services\AccessDenied;
 use App\Services\QuotaFull;
@@ -261,6 +262,26 @@ class SyncController extends Controller
 
         return response()->json(['path' => $path, 'folders' => $folders, 'files' => $files,
             'can_upload' => $parent ? $this->access->canEdit($user, $parent) : false]);
+    }
+
+    /** Same search as the web Files page, for the desktop and phone apps (this device's person). */
+    public function search(Request $r, FileSearch $search): JsonResponse
+    {
+        $d = $this->device($r);
+        $q = mb_substr((string) $r->query('q', ''), 0, 300);
+        $sort = in_array($r->query('sort'), ['best', 'name', 'size', 'modified'], true) ? $r->query('sort') : 'best';
+        $res = $search->run($d->user, $d->workspace, $q, $sort);
+
+        return response()->json([
+            'q' => $q, 'total' => $res['total'], 'filters' => $res['parsed']['filters'],
+            'files' => $res['files']->map(fn ($f) => [
+                'name' => $f->name, 'path' => $f->path, 'size' => $f->size, 'kind' => $f->kind,
+                'version_id' => $f->current_version_id, 'modified_at' => $f->modified_at?->toIso8601ZuluString(),
+                'tags' => $f->tags->pluck('name')->values(),
+                'thumb_url' => $f->current?->blob->thumb_path
+                    ? URL::temporarySignedRoute('thumbs.show', now()->addHour(), ['blob' => $f->current->blob_id]) : null,
+            ])->values(),
+        ]);
     }
 
     public function pendingPairings(Request $r): JsonResponse

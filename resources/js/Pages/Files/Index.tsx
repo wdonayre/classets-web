@@ -2,6 +2,8 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { DragEvent, useEffect, useRef, useState } from 'react';
 import FileViewer from '@/Components/FileViewer';
 import Icon from '@/Components/Icon';
+import SearchPanel from '@/Components/SearchPanel';
+import { FileTags, TagChip, type TagCard } from '@/Components/TagEditor';
 import AppLayout from '@/Layouts/AppLayout';
 import { json } from '@/lib/http';
 import { TRAVEL_BADGE, TRAVEL_LABEL, ago, bytes, ext, when } from '@/lib/format';
@@ -13,10 +15,10 @@ interface FolderInfo { id: number; name: string; path: string; travel: string; t
 interface FolderCard { id: number; name: string; path: string; travel: string; files: number }
 interface FileCard {
     id: number; name: string; path: string; size: number; mime: string; version: number; version_id: number; modified_at: string; by: string | null; thumb: string | null;
-    kind: Kind; meta: FileMeta; inline: boolean; playable: boolean; preview_state: string | null;
+    kind: Kind; meta: FileMeta; inline: boolean; playable: boolean; preview_state: string | null; tags: TagCard[];
 }
 interface Details {
-    id: number; name: string; path: string; mime: string | null; size: number | null; key: string | null; thumb: string | null; canEdit: boolean;
+    id: number; name: string; path: string; mime: string | null; size: number | null; key: string | null; thumb: string | null; canEdit: boolean; tags: TagCard[];
     versions: { id: number; number: number; size: number; modified_at: string; created_at: string; by: string | null; device: string | null; current: boolean; sha256: string }[];
     devices: { name: string; os: string; kind: string; user: string; state: 'syncs' | 'excluded' | 'companion' }[];
 }
@@ -33,6 +35,31 @@ export default function FilesIndex() {
     const storageFull = storageLimit !== null && storageBytes >= storageLimit;
     const [selected, setSelected] = useState<number | null>(null);
     const [viewing, setViewing] = useState<number | null>(null); // index into files
+    const [q, setQ] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q') ?? ''));
+    const [refresh, setRefresh] = useState(0);
+    const searchBox = useRef<HTMLInputElement>(null);
+    const searching = q.trim() !== '';
+
+    // Keep ?q= in the address so a search can be shared or reloaded.
+    useEffect(() => {
+        const url = new URL(window.location.href);
+        if (searching) url.searchParams.set('q', q);
+        else url.searchParams.delete('q');
+        window.history.replaceState(window.history.state, '', url.toString());
+    }, [q, searching]);
+
+    // "/" jumps to the search box from anywhere on the page.
+    useEffect(() => {
+        function key(e: KeyboardEvent) {
+            const t = e.target as HTMLElement;
+            if (e.key === '/' && !t.closest('input, textarea, select, [contenteditable]')) {
+                e.preventDefault();
+                searchBox.current?.focus();
+            }
+        }
+        window.addEventListener('keydown', key);
+        return () => window.removeEventListener('keydown', key);
+    }, []);
     const [details, setDetails] = useState<Details | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
     const [over, setOver] = useState(false);
@@ -57,7 +84,7 @@ export default function FilesIndex() {
         return () => {
             live = false;
         };
-    }, [selected, files]);
+    }, [selected, files, refresh]);
 
     async function upload(list: FileList | File[]) {
         if (!folder) return;
@@ -116,6 +143,16 @@ export default function FilesIndex() {
                 </button>
             </div>
             <div className="well sup" style={{ lineHeight: '18px' }}>Download opens a one-time link that expires in 10 minutes.</div>
+
+            <FileTags
+                fileId={details.id}
+                tags={details.tags}
+                canEdit={details.canEdit}
+                onChange={() => {
+                    setRefresh((n) => n + 1);
+                    router.reload({ only: ['files'] });
+                }}
+            />
 
             <section>
                 <div className="eyebrow" style={{ marginBottom: 8 }}>On devices</div>
@@ -191,7 +228,22 @@ export default function FilesIndex() {
                     </nav>
                     <h1 className="h1" style={{ marginTop: 4 }}>{folder?.name ?? 'All files'}</h1>
                 </div>
-                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap', flex: '1 1 420px', justifyContent: 'flex-end' }}>
+                    <label className="search-box" htmlFor="file-search">
+                        <Icon name="search" size={16} />
+                        <span className="sr-only">Search files</span>
+                        <input
+                            id="file-search"
+                            ref={searchBox}
+                            type="search"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+                            placeholder="Search names and tags"
+                            autoComplete="off"
+                        />
+                        {!q && <kbd aria-hidden="true">/</kbd>}
+                    </label>
                     {(folder ? folder.canEdit : canCreateTop) && (
                         <button type="button" className="btn" onClick={() => setNewFolder('')}>
                             <Icon name="folderPlus" size={16} />
@@ -210,7 +262,9 @@ export default function FilesIndex() {
                 </div>
             </div>
 
-            {!storageReady && (
+            {searching && <SearchPanel q={q} setQ={setQ} folderPath={folder?.path ?? null} />}
+
+            {!searching && !storageReady && (
                 <div className="card card-pad row" role="status" style={{ gap: 10 }}>
                     <Icon name="shield" size={16} />
                     <span style={{ flex: 1 }}>
@@ -223,7 +277,7 @@ export default function FilesIndex() {
                 </div>
             )}
 
-            {storageReady && storageLimit !== null && usedPct >= warnPercent && (
+            {!searching && storageReady && storageLimit !== null && usedPct >= warnPercent && (
                 <div className={`notice ${storageFull ? 'notice-err' : 'notice-warn'}`} role="status">
                     <Icon name="warn" size={16} />
                     <span style={{ flex: 1 }}>
@@ -235,7 +289,7 @@ export default function FilesIndex() {
                 </div>
             )}
 
-            {newFolder !== null && (
+            {!searching && newFolder !== null && (
                 <form
                     className="card row"
                     style={{ padding: 12, gap: 8, flexWrap: 'wrap' }}
@@ -251,7 +305,7 @@ export default function FilesIndex() {
                 </form>
             )}
 
-            {folder && (
+            {!searching && folder && (
                 <div className="well row" style={{ flexWrap: 'wrap', padding: '12px 14px' }}>
                     <Icon name="shield" />
                     <span className="sub" style={{ flex: '1 1 300px' }}>
@@ -280,7 +334,7 @@ export default function FilesIndex() {
                 </div>
             )}
 
-            {jobs.length > 0 && (
+            {!searching && jobs.length > 0 && (
                 <div className="card progress" style={{ padding: 12 }} aria-live="polite">
                     {jobs.map((j) => (
                         <div key={j.name} className="row" style={{ gap: 10 }}>
@@ -295,7 +349,7 @@ export default function FilesIndex() {
                 </div>
             )}
 
-            {folders.length > 0 && (
+            {!searching && folders.length > 0 && (
                 <>
                     <div className="eyebrow">Folders</div>
                     <div className="grid-folders">
@@ -315,7 +369,7 @@ export default function FilesIndex() {
                 </>
             )}
 
-            {folder && (
+            {!searching && folder && (
                 <div
                     onDragOver={(e) => {
                         e.preventDefault();
@@ -358,6 +412,12 @@ export default function FilesIndex() {
                                         <div className="file-meta">
                                             <div className="file-name">{f.name}</div>
                                             <div className="sup">{bytes(f.size)} · {ago(f.modified_at)}</div>
+                                            {f.tags.length > 0 && (
+                                                <div className="tile-tags">
+                                                    {f.tags.slice(0, 3).map((t) => <TagChip key={t.id} tag={t} />)}
+                                                    {f.tags.length > 3 && <span className="sup">+{f.tags.length - 3}</span>}
+                                                </div>
+                                            )}
                                         </div>
                                     </button>
                                     );
@@ -368,7 +428,7 @@ export default function FilesIndex() {
                 </div>
             )}
 
-            {!folder && folders.length === 0 && (
+            {!searching && !folder && folders.length === 0 && (
                 <div className="card empty">
                     {canCreateTop ? 'Create your first folder to start.' : 'Nothing is shared with you yet. Ask an owner or admin for access.'}
                 </div>

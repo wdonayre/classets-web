@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\CurrentWorkspace;
 use App\Models\Activity;
-use App\Models\Blob;
 use App\Models\Device;
 use App\Models\FileEntry;
 use App\Models\FileVersion;
@@ -12,7 +11,7 @@ use App\Models\Folder;
 use App\Services\Access;
 use App\Services\AccessDenied;
 use App\Storage\StorageManager;
-use App\Support\FileKind;
+use App\Support\FileCard;
 use App\Services\Quota;
 use App\Services\QuotaFull;
 use App\Storage\StorageNotSet;
@@ -21,7 +20,6 @@ use App\Services\FileService;
 use App\Services\Mismatch;
 use App\Services\Paths;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use InvalidArgumentException;
 
@@ -30,31 +28,6 @@ class FilesController extends Controller
     use CurrentWorkspace;
 
     public function __construct(private Access $access, private FileService $files) {}
-
-    private function thumbUrl(?Blob $blob): ?string
-    {
-        return $blob?->thumb_path ? URL::temporarySignedRoute('thumbs.show', now()->addHour(), ['blob' => $blob->id]) : null;
-    }
-
-    private function previewUrl(?Blob $blob): ?string
-    {
-        return $blob?->preview_path ? URL::temporarySignedRoute('previews.show', now()->addHour(), ['blob' => $blob->id]) : null;
-    }
-
-    /** What the grid and the viewer need to know about how to show a file. */
-    private function look(FileEntry $f): array
-    {
-        $v = $f->current;
-        $kind = FileKind::of($v?->mime, $f->name);
-
-        return [
-            'kind' => $kind,
-            'meta' => $v?->blob->preview_meta ?? (object) [],
-            'preview_state' => $v?->blob->preview_state,
-            'inline' => FileKind::inlineType($kind, $v?->mime, $f->name) !== null,
-            'playable' => FileKind::playable($kind, $f->name),
-        ];
-    }
 
     public function index(Request $r, ?string $path = null)
     {
@@ -73,15 +46,8 @@ class FilesController extends Controller
                 'files' => FileEntry::where('folder_id', $f->id)->whereNull('trashed_at')->count(),
             ])->values();
 
-        $files = $folder ? FileEntry::with('current.blob', 'current.user')->where('folder_id', $folder->id)
-            ->whereNull('trashed_at')->orderBy('name')->get()->map(fn ($f) => [
-                'id' => $f->id, 'name' => $f->name, 'path' => $f->path,
-                'size' => $f->current?->blob->size, 'mime' => $f->current?->mime,
-                'version' => $f->current?->number, 'version_id' => $f->current_version_id,
-                'modified_at' => $f->current?->modified_at?->toIso8601String(),
-                'by' => $f->current?->user?->name,
-                'thumb' => $this->thumbUrl($f->current?->blob),
-            ] + $this->look($f))->values() : [];
+        $files = $folder ? FileEntry::with('current.blob', 'current.user', 'tags')->where('folder_id', $folder->id)
+            ->whereNull('trashed_at')->orderBy('name')->get()->map(fn ($f) => FileCard::make($f))->values() : [];
 
         $crumbs = [];
         if ($folder) {
@@ -137,11 +103,12 @@ class FilesController extends Controller
         return response()->json([
             'id' => $file->id, 'name' => $file->name, 'path' => $file->path, 'trashed' => (bool) $file->trashed_at,
             'mime' => $cur?->mime, 'size' => $cur?->blob->size, 'key' => $cur ? $cur->blob->key() : null,
-            'thumb' => $this->thumbUrl($cur?->blob), 'preview' => $this->previewUrl($cur?->blob),
+            'thumb' => FileCard::thumbUrl($cur?->blob), 'preview' => FileCard::previewUrl($cur?->blob),
             'canEdit' => $this->access->canEdit($r->user(), $file->folder),
             'version_id' => $cur?->id, 'modified_at' => $cur?->modified_at?->toIso8601String(),
             'versions' => $versions, 'devices' => $devices,
-        ] + $this->look($file));
+            'tags' => $file->tags->map->toCard()->values(),
+        ] + FileCard::look($file));
     }
 
     public function uploadIntent(Request $r)

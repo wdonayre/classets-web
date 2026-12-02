@@ -8,6 +8,7 @@ use App\Http\Controllers\DevicesController;
 use App\Http\Controllers\FilesController;
 use App\Http\Controllers\LocalBlobController;
 use App\Http\Controllers\PeopleController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/files/{path?}', [FilesController::class, 'index'])->where('path', '.*')->name('files');
     Route::get('/file/{file}', [FilesController::class, 'details']);
     Route::get('/file/{file}/view', [FilesController::class, 'view'])->name('file.view');
+    Route::get('/search', [SearchController::class, 'search'])->middleware('throttle:120,1');
+    Route::get('/tags', [SearchController::class, 'tags']);
+    Route::post('/tags/apply', [SearchController::class, 'apply']);
+    Route::post('/tags/{tag}/remove', [SearchController::class, 'remove']);
+    Route::post('/settings/tags/{tag}', [SearchController::class, 'update']);
+    Route::post('/settings/tags/{tag}/delete', [SearchController::class, 'destroy']);
     Route::post('/web-upload/intent', [FilesController::class, 'uploadIntent']);
     Route::post('/web-upload/commit', [FilesController::class, 'uploadCommit']);
     Route::get('/download/{version}', [FilesController::class, 'download'])->name('download');

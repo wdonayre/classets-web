@@ -21,10 +21,11 @@ interface Props extends SharedProps {
         files: number; estimate_usd: number;
     };
     isOwner: boolean;
+    tags: { id: number; name: string; color: number; count: number }[] | null;
 }
 
 export default function Settings() {
-    const { workspace, storage, drivers, canSwitch, r2GuideUrl, usage, isOwner, clauthEnabled } = usePage<Props>().props;
+    const { workspace, storage, drivers, canSwitch, r2GuideUrl, usage, isOwner, clauthEnabled, tags } = usePage<Props>().props;
     const personal = workspace.kind === 'personal';
     const ws = useForm({ name: workspace.name, clauth_domain: workspace.clauth_domain ?? '', require_clauth: workspace.require_clauth });
     const st = useForm({ driver: storage.driver as Driver, account_id: storage.account_id, bucket: storage.bucket, access_key_id: storage.access_key_id, secret_access_key: '' });
@@ -224,6 +225,69 @@ export default function Settings() {
                     </p>
                 </section>
             </div>
+
+            {tags && (
+                <section className="card card-pad" aria-labelledby="tags-h">
+                    <div className="row" style={{ marginBottom: 12 }}>
+                        <h2 id="tags-h" className="h2" style={{ flex: 1 }}>Tags</h2>
+                    </div>
+                    {tags.length === 0 ? (
+                        <p className="sup" style={{ margin: 0 }}>No tags yet. Add one from a file's details, or to many files at once from search.</p>
+                    ) : (
+                        <div className="card list-card">
+                            {tags.map((t) => <TagRow key={t.id} tag={t} />)}
+                        </div>
+                    )}
+                    <p className="sup" style={{ margin: '10px 0 0', lineHeight: '18px' }}>
+                        Renaming a tag to a name that already exists merges the two. Deleting a tag removes it from every file; the files stay.
+                    </p>
+                </section>
+            )}
         </AppLayout>
+    );
+}
+
+function TagRow({ tag }: { tag: { id: number; name: string; color: number; count: number } }) {
+    const f = useForm({ name: tag.name, color: tag.color });
+    const changed = f.data.name.trim() !== tag.name || f.data.color !== tag.color;
+    return (
+        <form
+            className="list-row"
+            style={{ gap: 10, flexWrap: 'wrap' }}
+            onSubmit={(e) => {
+                e.preventDefault();
+                f.post(`/settings/tags/${tag.id}`, { preserveScroll: true });
+            }}
+        >
+            <span className={`tag t${f.data.color}`}>{f.data.name || tag.name}</span>
+            <label className="sr-only" htmlFor={`tn-${tag.id}`}>Name of tag {tag.name}</label>
+            <input id={`tn-${tag.id}`} className="inp" style={{ flex: '1 1 160px', height: 32 }} value={f.data.name} onChange={(e) => f.setData('name', e.target.value)} maxLength={40} />
+            <span className="row" style={{ gap: 4 }} role="radiogroup" aria-label={`Colour of tag ${tag.name}`}>
+                {[1, 2, 3, 4, 5, 6].map((c) => (
+                    <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={f.data.color === c}
+                        aria-label={`Colour ${c}`}
+                        className={`swatch t${c} ${f.data.color === c ? 'on' : ''}`}
+                        onClick={() => f.setData('color', c)}
+                    />
+                ))}
+            </span>
+            <span className="sup" style={{ width: 70, textAlign: 'right' }}>{tag.count} file{tag.count === 1 ? '' : 's'}</span>
+            <button type="submit" className="btn" disabled={!changed || f.processing}>Save</button>
+            <button
+                type="button"
+                className="btn btn-d"
+                onClick={() => {
+                    if (window.confirm(`Delete the tag “${tag.name}” from ${tag.count} file${tag.count === 1 ? '' : 's'}? The files stay.`)) {
+                        router.post(`/settings/tags/${tag.id}/delete`, {}, { preserveScroll: true });
+                    }
+                }}
+            >
+                Delete
+            </button>
+        </form>
     );
 }

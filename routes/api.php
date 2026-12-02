@@ -19,6 +19,7 @@ Route::middleware([DeviceAuth::class, 'throttle:device'])->group(function () {
     Route::post('/files/delete', [SyncController::class, 'delete']);
     Route::post('/heartbeat', [SyncController::class, 'heartbeat']);
     Route::get('/browse', [SyncController::class, 'browse']);
+    Route::get('/files/search', [SyncController::class, 'search']);
     Route::get('/pairings/pending', [SyncController::class, 'pendingPairings']);
     Route::get('/pairings/{code}', [SyncController::class, 'lookupPairing']);
     Route::post('/pairings/{code}/approve', [SyncController::class, 'approvePairing']);
