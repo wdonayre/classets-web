@@ -40,6 +40,18 @@ class LocalBlobStore implements BlobStore
         ]);
     }
 
+    public function viewLink(string $key, string $filename, string $contentType, int $ttl): string
+    {
+        return URL::temporarySignedRoute('blob.get', now()->addSeconds($ttl), [
+            'p' => $this->prefix, 'k' => $key, 'n' => $filename, 'i' => 1, 't' => $contentType,
+        ]);
+    }
+
+    public function fetchUrl(string $key, int $ttl): ?string
+    {
+        return null; // files are on this disk: callers read them directly
+    }
+
     public function size(string $key): ?int
     {
         return $this->disk()->exists($this->path($key)) ? $this->disk()->size($this->path($key)) : null;

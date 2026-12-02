@@ -12,6 +12,7 @@ use App\Models\Folder;
 use App\Services\Access;
 use App\Services\AccessDenied;
 use App\Storage\StorageManager;
+use App\Support\FileKind;
 use App\Services\Quota;
 use App\Services\QuotaFull;
 use App\Storage\StorageNotSet;
@@ -33,6 +34,26 @@ class FilesController extends Controller
     private function thumbUrl(?Blob $blob): ?string
     {
         return $blob?->thumb_path ? URL::temporarySignedRoute('thumbs.show', now()->addHour(), ['blob' => $blob->id]) : null;
+    }
+
+    private function previewUrl(?Blob $blob): ?string
+    {
+        return $blob?->preview_path ? URL::temporarySignedRoute('previews.show', now()->addHour(), ['blob' => $blob->id]) : null;
+    }
+
+    /** What the grid and the viewer need to know about how to show a file. */
+    private function look(FileEntry $f): array
+    {
+        $v = $f->current;
+        $kind = FileKind::of($v?->mime, $f->name);
+
+        return [
+            'kind' => $kind,
+            'meta' => $v?->blob->preview_meta ?? (object) [],
+            'preview_state' => $v?->blob->preview_state,
+            'inline' => FileKind::inlineType($kind, $v?->mime, $f->name) !== null,
+            'playable' => FileKind::playable($kind, $f->name),
+        ];
     }
 
     public function index(Request $r, ?string $path = null)
@@ -60,7 +81,7 @@ class FilesController extends Controller
                 'modified_at' => $f->current?->modified_at?->toIso8601String(),
                 'by' => $f->current?->user?->name,
                 'thumb' => $this->thumbUrl($f->current?->blob),
-            ])->values() : [];
+            ] + $this->look($f))->values() : [];
 
         $crumbs = [];
         if ($folder) {
@@ -116,9 +137,11 @@ class FilesController extends Controller
         return response()->json([
             'id' => $file->id, 'name' => $file->name, 'path' => $file->path, 'trashed' => (bool) $file->trashed_at,
             'mime' => $cur?->mime, 'size' => $cur?->blob->size, 'key' => $cur ? $cur->blob->key() : null,
-            'thumb' => $this->thumbUrl($cur?->blob), 'canEdit' => $this->access->canEdit($r->user(), $file->folder),
+            'thumb' => $this->thumbUrl($cur?->blob), 'preview' => $this->previewUrl($cur?->blob),
+            'canEdit' => $this->access->canEdit($r->user(), $file->folder),
+            'version_id' => $cur?->id, 'modified_at' => $cur?->modified_at?->toIso8601String(),
             'versions' => $versions, 'devices' => $devices,
-        ]);
+        ] + $this->look($file));
     }
 
     public function uploadIntent(Request $r)
@@ -168,6 +191,18 @@ class FilesController extends Controller
         Activity::record($ws, 'file.downloaded', $file->path, ['version' => $version->number]);
 
         return redirect()->away($this->files->downloadLink($ws, $version, $r->user()));
+    }
+
+    /**
+     * Opens the current version in the browser (viewer: image, PDF, video, audio, text). Redirects
+     * to a one-file link that expires; kinds a browser shouldn't open inline are downloaded instead.
+     */
+    public function view(Request $r, FileEntry $file)
+    {
+        $ws = $this->ws($r);
+        abort_unless($file->workspace_id === $ws->id && $file->current && $this->access->canView($r->user(), $file->folder), 404);
+
+        return redirect()->away($this->files->viewLink($ws, $file->current, $r->user()));
     }
 
     public function trash(Request $r, FileEntry $file)

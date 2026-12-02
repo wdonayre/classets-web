@@ -29,6 +29,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/files/{path?}', [FilesController::class, 'index'])->where('path', '.*')->name('files');
     Route::get('/file/{file}', [FilesController::class, 'details']);
+    Route::get('/file/{file}/view', [FilesController::class, 'view'])->name('file.view');
     Route::post('/web-upload/intent', [FilesController::class, 'uploadIntent']);
     Route::post('/web-upload/commit', [FilesController::class, 'uploadCommit']);
     Route::get('/download/{version}', [FilesController::class, 'download'])->name('download');
@@ -78,3 +79,4 @@ Route::middleware(['auth', 'superadmin'])->prefix('admin')->group(function () {
 Route::put('/blob/put', [LocalBlobController::class, 'put'])->middleware('signed')->name('blob.put');
 Route::get('/blob/get', [LocalBlobController::class, 'get'])->middleware('signed')->name('blob.get');
 Route::get('/thumb/{blob}', [LocalBlobController::class, 'thumb'])->middleware('signed')->name('thumbs.show');
+Route::get('/preview/{blob}', [LocalBlobController::class, 'preview'])->middleware('signed')->name('previews.show');

@@ -10,6 +10,18 @@ interface BlobStore
 
     public function downloadLink(string $key, string $filename, int $ttl): string;
 
+    /**
+     * Link for the in-browser viewer: same one-file, expiring link, but shown in the page
+     * ("inline") with the given Content-Type instead of saved as a download.
+     */
+    public function viewLink(string $key, string $filename, string $contentType, int $ttl): string;
+
+    /**
+     * Link this server's preview tools (ffmpeg) can read from without downloading the whole
+     * object first, or null when the store has no such link (then callers use read()).
+     */
+    public function fetchUrl(string $key, int $ttl): ?string;
+
     /** Size in bytes, or null when the object does not exist. */
     public function size(string $key): ?int;
 

@@ -53,6 +53,24 @@ class R2BlobStore implements BlobStore
         return (string) $this->s3->createPresignedRequest($cmd, "+{$ttl} seconds")->getUri();
     }
 
+    public function viewLink(string $key, string $filename, string $contentType, int $ttl): string
+    {
+        $cmd = $this->s3->getCommand('GetObject', [
+            'Bucket' => $this->bucket(), 'Key' => $key,
+            'ResponseContentDisposition' => 'inline; filename="'.addcslashes($filename, '"\\').'"',
+            'ResponseContentType' => $contentType,
+        ]);
+
+        return (string) $this->s3->createPresignedRequest($cmd, "+{$ttl} seconds")->getUri();
+    }
+
+    public function fetchUrl(string $key, int $ttl): ?string
+    {
+        $cmd = $this->s3->getCommand('GetObject', ['Bucket' => $this->bucket(), 'Key' => $key]);
+
+        return (string) $this->s3->createPresignedRequest($cmd, "+{$ttl} seconds")->getUri();
+    }
+
     public function size(string $key): ?int
     {
         try {

@@ -1,15 +1,20 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { DragEvent, useEffect, useRef, useState } from 'react';
+import FileViewer from '@/Components/FileViewer';
 import Icon from '@/Components/Icon';
 import AppLayout from '@/Layouts/AppLayout';
 import { json } from '@/lib/http';
 import { TRAVEL_BADGE, TRAVEL_LABEL, ago, bytes, ext, when } from '@/lib/format';
+import { type FileMeta, type Kind, tile, tileFact } from '@/lib/filekind';
 import { uploadFile } from '@/lib/upload';
 import type { SharedProps } from '@/types';
 
 interface FolderInfo { id: number; name: string; path: string; travel: string; travelExplicit: string | null; canEdit: boolean }
 interface FolderCard { id: number; name: string; path: string; travel: string; files: number }
-interface FileCard { id: number; name: string; path: string; size: number; mime: string; version: number; version_id: number; modified_at: string; by: string | null; thumb: string | null }
+interface FileCard {
+    id: number; name: string; path: string; size: number; mime: string; version: number; version_id: number; modified_at: string; by: string | null; thumb: string | null;
+    kind: Kind; meta: FileMeta; inline: boolean; playable: boolean; preview_state: string | null;
+}
 interface Details {
     id: number; name: string; path: string; mime: string | null; size: number | null; key: string | null; thumb: string | null; canEdit: boolean;
     versions: { id: number; number: number; size: number; modified_at: string; created_at: string; by: string | null; device: string | null; current: boolean; sha256: string }[];
@@ -27,6 +32,7 @@ export default function FilesIndex() {
     const usedPct = storageLimit ? (storageBytes / storageLimit) * 100 : 0;
     const storageFull = storageLimit !== null && storageBytes >= storageLimit;
     const [selected, setSelected] = useState<number | null>(null);
+    const [viewing, setViewing] = useState<number | null>(null); // index into files
     const [details, setDetails] = useState<Details | null>(null);
     const [jobs, setJobs] = useState<Job[]>([]);
     const [over, setOver] = useState(false);
@@ -38,6 +44,7 @@ export default function FilesIndex() {
     useEffect(() => {
         setSelected(null);
         setDetails(null);
+        setViewing(null);
     }, [folder?.path]);
 
     useEffect(() => {
@@ -75,9 +82,14 @@ export default function FilesIndex() {
 
     const aside = details && (
         <aside className="page-aside" aria-label="File details">
-            <div className="preview">
+            <button
+                type="button"
+                className="preview preview-btn"
+                onClick={() => { const i = files.findIndex((x) => x.id === details.id); if (i >= 0) setViewing(i); }}
+                aria-label={`Open ${details.name}`}
+            >
                 {details.thumb ? <img src={details.thumb} alt="" /> : <span className="mono" style={{ fontSize: 14, fontWeight: 600 }}>{ext(details.name)}</span>}
-            </div>
+            </button>
             <div>
                 <h2 className="h2" style={{ wordBreak: 'break-word' }}>{details.name}</h2>
                 <div className="sup">{bytes(details.size)} · {details.versions.length} version{details.versions.length === 1 ? '' : 's'}</div>
@@ -315,7 +327,7 @@ export default function FilesIndex() {
                 >
                     <div className="row" style={{ gap: 8 }}>
                         <span className="eyebrow">Files</span>
-                        <span className="sup">· previews come from this server, not from storage</span>
+                        <span className="sup">· click a file to open it</span>
                     </div>
                     {files.length === 0 ? (
                         <div className={`drop ${over ? 'over' : ''}`}>
@@ -325,17 +337,31 @@ export default function FilesIndex() {
                         <>
                             {canUpload && <div className={`drop ${over ? 'over' : ''}`} style={{ padding: 10 }}>Drop files anywhere here to upload</div>}
                             <div className="grid-files">
-                                {files.map((f) => (
-                                    <button key={f.id} type="button" className={`card file-card ${selected === f.id ? 'on' : ''}`} onClick={() => setSelected(f.id)} aria-label={f.name}>
-                                        <div className="file-thumb">
-                                            {f.thumb ? <img src={f.thumb} alt="" loading="lazy" /> : <span className="mono" style={{ fontWeight: 600 }}>{ext(f.name)}</span>}
+                                {files.map((f, i) => {
+                                    const fact = tileFact(f.kind, f.meta);
+                                    return (
+                                    <button
+                                        key={f.id}
+                                        type="button"
+                                        className={`card file-card ${selected === f.id ? 'on' : ''}`}
+                                        onClick={() => { setSelected(f.id); setViewing(i); }}
+                                        aria-label={`Open ${f.name}`}
+                                    >
+                                        <div className={`file-thumb ${f.thumb || f.kind === 'svg' ? 'has-pic' : ''}`}>
+                                            {f.thumb ? <img src={f.thumb} alt="" loading="lazy" />
+                                                : f.kind === 'svg' ? <img src={`/file/${f.id}/view`} alt="" loading="lazy" className="contain" />
+                                                : <span className="kind-tile" style={{ background: tile(f.kind).color }}>{ext(f.name)}</span>}
+                                            {f.kind === 'video' && f.thumb && <span className="play-dot" aria-hidden="true" />}
+                                            {fact && <span className="thumb-fact">{fact}</span>}
+                                            {!f.thumb && f.preview_state === null && ['image', 'photo', 'pdf', 'video', 'office'].includes(f.kind) && <span className="thumb-fact">Making preview…</span>}
                                         </div>
                                         <div className="file-meta">
                                             <div className="file-name">{f.name}</div>
                                             <div className="sup">{bytes(f.size)} · {ago(f.modified_at)}</div>
                                         </div>
                                     </button>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </>
                     )}
@@ -349,6 +375,15 @@ export default function FilesIndex() {
             )}
 
             <p className="sup" style={{ margin: 0 }}>{bytes(storageBytes)} stored in this workspace.</p>
+
+            {viewing !== null && files[viewing] && (
+                <FileViewer
+                    files={files}
+                    index={viewing}
+                    onIndex={(i) => { setViewing(i); setSelected(files[i].id); }}
+                    onClose={() => setViewing(null)}
+                />
+            )}
         </AppLayout>
     );
 }

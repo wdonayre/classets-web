@@ -15,6 +15,7 @@ use App\Models\Workspace;
 use App\Storage\BlobStore;
 use App\Storage\Keys;
 use App\Storage\StorageManager;
+use App\Support\FileKind;
 use Aws\Exception\AwsException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -235,8 +236,10 @@ class FileService
         Activity::record($ws, $device ? 'file.uploaded_from_device' : 'file.uploaded', $path,
             ['version' => $number, 'size' => $blob->size], $user, $device);
 
-        if (str_starts_with($mime, 'image/') && ! $blob->thumb_path) {
-            dispatch(fn () => app(Thumbnailer::class)->make($ws, $blob))->afterResponse();
+        if ($blob->preview_state === null) {
+            // After the response, so uploads never wait for previews (classets:previews retries later).
+            $name = $file->name;
+            dispatch(fn () => app(Thumbnailer::class)->make($ws, $blob, $mime, $name))->afterResponse();
         }
 
         return $version;
@@ -310,9 +313,7 @@ class FileService
                 } catch (Throwable $e) {
                     report($e);
                 }
-                if ($blob->thumb_path) {
-                    Storage::disk('local')->delete($blob->thumb_path);
-                }
+                Storage::disk('local')->delete(array_filter([$blob->thumb_path, $blob->preview_path]));
                 $blob->delete();
                 $freed += $blob->size;
             }
@@ -343,6 +344,20 @@ class FileService
     {
         $link = StorageManager::for($ws)->downloadLink($version->blob->key(), $version->file->name, self::LINK_TTL);
         Transfers::down($ws, $user, $device, (int) $version->blob->size);
+
+        return $link;
+    }
+
+    /** Inline link for the viewer; falls back to a download for kinds that shouldn't open inline. */
+    public function viewLink(Workspace $ws, FileVersion $version, ?User $user = null): string
+    {
+        $name = $version->file->name;
+        $type = FileKind::inlineType(FileKind::of($version->mime, $name), $version->mime, $name);
+        if ($type === null) {
+            return $this->downloadLink($ws, $version, $user);
+        }
+        $link = StorageManager::for($ws)->viewLink($version->blob->key(), $name, $type, self::LINK_TTL);
+        Transfers::down($ws, $user, null, (int) $version->blob->size);
 
         return $link;
     }

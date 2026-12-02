@@ -63,6 +63,16 @@ class LocalBlobController extends Controller
         $path = LocalBlobStore::absolute($this->prefix($r), $key);
         abort_unless(is_file($path), 404);
         $name = str_replace(['"', "\r", "\n", '/', '\\'], '_', (string) $r->query('n', basename($key)));
+        if ($r->query('i')) {
+            // Viewer link (local stand-in only). The type comes from the signed link; sandbox it
+            // anyway so a file can never run as part of this app.
+            return response()->file($path, [
+                'Content-Type' => (string) $r->query('t', 'application/octet-stream'),
+                'Content-Disposition' => 'inline; filename="'.$name.'"',
+                'Content-Security-Policy' => 'sandbox; default-src \'none\'; img-src \'self\' data:; media-src \'self\'; style-src \'unsafe-inline\'',
+                'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, max-age=0',
+            ]);
+        }
 
         return response()->download($path, $name, ['Cache-Control' => 'private, max-age=0']);
     }
@@ -73,6 +83,17 @@ class LocalBlobController extends Controller
         abort_unless($b->thumb_path && Storage::disk('local')->exists($b->thumb_path), 404);
 
         return response()->file(Storage::disk('local')->path($b->thumb_path), [
+            'Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=3600',
+        ]);
+    }
+
+    /** The larger viewer image (HEIC/RAW/TIFF, PDF first page, video poster). Signed link only. */
+    public function preview(Request $r, int $blob)
+    {
+        $b = Blob::findOrFail($blob);
+        abort_unless($b->preview_path && Storage::disk('local')->exists($b->preview_path), 404);
+
+        return response()->file(Storage::disk('local')->path($b->preview_path), [
             'Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=3600',
         ]);
     }
