@@ -115,13 +115,14 @@ class SettingsController extends Controller
     {
         $ws = $this->requireOwner($r);
         try {
-            $error = StorageManager::for($ws)->test();
+            $store = StorageManager::for($ws);
+            $error = $store->test() ?? $store->browserCheck(StorageManager::appOrigin());
         } catch (StorageNotSet $e) {
             $error = $e->getMessage();
         }
         Activity::record($ws, 'storage.tested', $ws->storage_driver, ['ok' => $error === null]);
 
-        return back()->with($error ? 'error' : 'success', $error ?? 'Connection works: wrote, read and deleted a test file.');
+        return back()->with($error ? 'error' : 'success', $error ?? 'Connection works: wrote, read and deleted a test file, and browsers on this site may upload and download.');
     }
 
     public function switchWorkspace(Request $r, Workspace $workspace)

@@ -158,6 +158,7 @@ class AdminController extends Controller
                 'access_key_id' => $set('r2.access_key_id'), 'secret_access_key' => $set('r2.secret_access_key'),
             ],
             'configured' => StorageManager::platformConfigured(),
+            'tested' => PlatformSettings::storedHere('storage.test_result') ? PlatformSettings::get('storage.test_result') : null,
             'localFallback' => ! StorageManager::platformConfigured() && StorageManager::localAllowed(),
             'totals' => $this->totals(),
         ]);
@@ -174,6 +175,7 @@ class AdminController extends Controller
         if ($dup = R2Keys::duplicate($data['account_id'] ?? null, $data['access_key_id'] ?? null, $data['secret_access_key'] ?? null)) {
             return back()->withErrors(['access_key_id' => $dup]);
         }
+        $before = StorageManager::platformConfig();
         PlatformSettings::set('r2.account_id', $data['account_id'] ?? '');
         PlatformSettings::set('r2.bucket', $data['bucket']);
         if (! empty($data['access_key_id']) && ! str_ends_with($data['access_key_id'], '…')) {
@@ -181,6 +183,9 @@ class AdminController extends Controller
         }
         if (! empty($data['secret_access_key'])) {
             PlatformSettings::set('r2.secret_access_key', $data['secret_access_key']);
+        }
+        if (StorageManager::platformConfig() !== $before) {
+            PlatformSettings::set('storage.test_result', ''); // new connection details: not tested yet
         }
         PlatformSettings::set('builtin.limit_gb', (string) $data['limit_gb']);
         PlatformSettings::set('builtin.warn_percent', (string) $data['warn_percent']);
@@ -199,14 +204,17 @@ class AdminController extends Controller
             return back()->with('error', 'Add the account ID, bucket, access key ID and secret first.');
         }
         try {
-            $error = (new R2BlobStore(StorageManager::platformConfig()))->test();
+            $store = new R2BlobStore(StorageManager::platformConfig());
+            $error = $store->test() ?? $store->browserCheck(StorageManager::appOrigin());
         } catch (Throwable $e) {
             report($e);
             $error = 'Could not reach the bucket. Check the account ID and keys.';
         }
+        // The "Connected" badge shows only after a test that passed, not just because keys are filled in.
+        PlatformSettings::set('storage.test_result', $error === null ? 'ok' : 'failed');
         AdminLog::record('platform.storage.test', null, ['ok' => $error === null]);
 
-        return back()->with($error ? 'error' : 'success', $error ?? 'Connection works: wrote, read and deleted a test file in the platform bucket.');
+        return back()->with($error ? 'error' : 'success', $error ?? 'Connection works: wrote, read and deleted a test file, and browsers on this site may upload and download.');
     }
 
     private function workspaceRow(Workspace $w): array

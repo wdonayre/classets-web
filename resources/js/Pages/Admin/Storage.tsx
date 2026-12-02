@@ -7,6 +7,7 @@ interface Props extends SharedProps {
     settings: { account_id: string; bucket: string; access_key_id: string; has_secret: boolean; limit_gb: number; warn_percent: number };
     source: Record<string, 'here' | 'env' | null>;
     configured: boolean;
+    tested: 'ok' | 'failed' | null;
     localFallback: boolean;
     totals: Totals;
 }
@@ -14,7 +15,12 @@ interface Props extends SharedProps {
 const SRC = (s: 'here' | 'env' | null) => (s === 'env' ? <span className="sup"> · from the server's .env</span> : null);
 
 export default function AdminStorage() {
-    const { settings, source, configured, localFallback, totals } = usePage<Props>().props;
+    const { settings, source, configured, tested, localFallback, totals } = usePage<Props>().props;
+    const badge = !configured
+        ? { cls: 'b-warn', text: localFallback ? 'Using this server (testing)' : 'Not set up' }
+        : tested === 'ok' ? { cls: 'b-ok', text: 'Connected' }
+        : tested === 'failed' ? { cls: 'b-err', text: 'Test failed' }
+        : { cls: 'b-warn', text: 'Not tested yet' };
     const f = useForm({ ...settings, secret_access_key: '' });
 
     return (
@@ -29,7 +35,7 @@ export default function AdminStorage() {
                 <section className="card card-pad" aria-labelledby="r2-h">
                     <div className="row">
                         <h2 id="r2-h" className="h2" style={{ flex: 1 }}>Global R2 storage</h2>
-                        <span className={`badge ${configured ? 'b-ok' : 'b-warn'}`}>{configured ? 'Connected' : localFallback ? 'Using this server (testing)' : 'Not set up'}</span>
+                        <span className={`badge ${badge.cls}`}>{badge.text}</span>
                     </div>
                     {!configured && (
                         <div className="notice notice-warn" role="status">

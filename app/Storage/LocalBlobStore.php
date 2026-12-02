@@ -82,6 +82,12 @@ class LocalBlobStore implements BlobStore
         return $ok ? null : 'Could not write to local storage.';
     }
 
+    /** Local links are served by this app itself, so no cross-site rule is involved. */
+    public function browserCheck(string $origin): ?string
+    {
+        return null;
+    }
+
     /** Absolute path used by the signed blob routes. */
     public static function absolute(string $prefix, string $key): string
     {

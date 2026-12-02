@@ -128,6 +128,14 @@ class StorageManager
         ];
     }
 
+    /** The web app's own origin (scheme://host[:port]), which the bucket's CORS rule must allow. */
+    public static function appOrigin(): string
+    {
+        $u = parse_url((string) config('app.url'));
+
+        return ($u['scheme'] ?? 'https').'://'.($u['host'] ?? 'localhost').(isset($u['port']) ? ':'.$u['port'] : '');
+    }
+
     public static function platformBucket(): ?string
     {
         return self::platformConfigured() ? self::platformConfig()['bucket'] : null;

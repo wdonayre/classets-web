@@ -26,4 +26,11 @@ interface BlobStore
 
     /** Quick round trip (write, read, delete) to check credentials. Returns an error message or null. */
     public function test(): ?string;
+
+    /**
+     * Can a browser on $origin (e.g. https://app.getclassets.com) upload and download with the
+     * one-file links? Asks the storage the same permission question a browser asks first (CORS
+     * preflight), without creating anything. Returns an error message or null.
+     */
+    public function browserCheck(string $origin): ?string;
 }

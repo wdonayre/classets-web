@@ -5,6 +5,7 @@ namespace App\Storage;
 use Aws\Exception\AwsException;
 use Aws\S3\MultipartCopy;
 use Aws\S3\S3Client;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
@@ -112,5 +113,33 @@ class R2BlobStore implements BlobStore
         } catch (Throwable $e) {
             return 'R2 said: '.($e instanceof AwsException ? ($e->getAwsErrorMessage() ?: $e->getMessage()) : $e->getMessage());
         }
+    }
+
+    public function browserCheck(string $origin): ?string
+    {
+        $key = 'healthcheck/cors-'.bin2hex(random_bytes(4)); // never created: preflights don't write
+        $links = [
+            'PUT' => $this->uploadLink($key, 2, 'text/plain', 120)['url'],
+            'GET' => $this->downloadLink($key, 'check.txt', 120),
+        ];
+        foreach ($links as $method => $url) {
+            try {
+                $res = Http::timeout(10)->withHeaders([
+                    'Origin' => $origin,
+                    'Access-Control-Request-Method' => $method,
+                    'Access-Control-Request-Headers' => 'content-type',
+                ])->send('OPTIONS', $url);
+            } catch (Throwable $e) {
+                return 'Could not reach the bucket to check its CORS rule: '.$e->getMessage();
+            }
+            $allowed = $res->header('Access-Control-Allow-Origin');
+            if ($allowed !== '*' && $allowed !== $origin) {
+                return "Keys work, but the bucket's CORS rule doesn't let browsers on {$origin} {$method} files yet, "
+                    .'so uploads and downloads from the web will fail. In Cloudflare: R2 → this bucket → Settings → '
+                    ."CORS policy, allow {$origin} with GET, PUT and HEAD, headers *, and expose ETag.";
+            }
+        }
+
+        return null;
     }
 }

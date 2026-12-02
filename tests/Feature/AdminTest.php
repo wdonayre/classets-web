@@ -79,7 +79,8 @@ class AdminTest extends TestCase
         $page = $this->get('/admin/storage')->assertOk();
         $this->assertStringNotContainsString('5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', $page->getContent());
         $this->assertStringNotContainsString('0f1e2d3c4b5a69788796a5b4c3d2e1f0', $page->getContent());
-        $page->assertInertia(fn (Assert $p) => $p->where('settings.has_secret', true)->where('configured', true));
+        // Filled-in keys alone don't earn the "Connected" badge: only a passing test does.
+        $page->assertInertia(fn (Assert $p) => $p->where('settings.has_secret', true)->where('configured', true)->where('tested', null));
         $this->assertStringNotContainsString('5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e', (string) DB::table('admin_log')->pluck('meta')->implode(' '));
 
         // Saving again without retyping keeps the keys; a new limit applies to everyone without their own.
