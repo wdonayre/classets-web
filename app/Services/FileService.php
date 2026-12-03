@@ -87,7 +87,7 @@ class FileService
         }
 
         // Same bytes already stored elsewhere in this workspace: copy them inside the bucket, no upload.
-        $same = Blob::where('workspace_id', $ws->id)->where('sha256', $sha256)->where('size', $size)->first();
+        $same = Blob::where('workspace_id', $ws->id)->where('sha256', $sha256)->where('size', $size)->where('stored', true)->first();
         if ($same) {
             Quota::check($ws, $size);
             try {
@@ -112,6 +112,43 @@ class FileService
         $link = $store->uploadLink(Keys::upload($ws, $upload->id), $size, $mime ?? 'application/octet-stream', self::LINK_TTL, $sha256);
 
         return ['action' => 'upload', 'upload_id' => $upload->id, ...$link, 'expires_in' => self::LINK_TTL];
+    }
+
+    /**
+     * A file in a "Direct only" folder: record the version (hash + size) without any stored copy.
+     * The bytes stay on the device and travel to other devices directly. Same conflict rule as
+     * intent(); costs no storage.
+     *
+     * @throws Conflict|AccessDenied|InvalidArgumentException
+     */
+    public function recordDirect(Workspace $ws, User $user, Device $device, string $path, string $sha256, int $size,
+        ?string $modifiedAt, ?int $baseVersionId): FileVersion
+    {
+        $path = Paths::clean($path);
+        if (! preg_match('/^[0-9a-f]{64}$/', $sha256) || $size < 0) {
+            throw new InvalidArgumentException('Bad hash or size.');
+        }
+        $folder = $this->targetFolder($ws, $user, $path);
+        $lock = Cache::lock('classets:path:'.$ws->id.':'.sha1($path), 120);
+
+        return $lock->block(60, function () use ($ws, $user, $device, $path, $folder, $sha256, $size, $modifiedAt, $baseVersionId) {
+            $file = FileEntry::where('workspace_id', $ws->id)->where('path', $path)->whereNull('trashed_at')->first();
+            if ($file && $file->current_version_id !== $baseVersionId) {
+                $current = $file->current;
+                if ($current && $current->blob->sha256 === $sha256) {
+                    return $current;
+                }
+                throw new Conflict($file->current_version_id);
+            }
+
+            return DB::transaction(function () use ($ws, $user, $device, $path, $folder, $sha256, $size, $modifiedAt) {
+                // No key, no preview: the server never sees these bytes.
+                $blob = Blob::create(['workspace_id' => $ws->id, 'sha256' => $sha256, 'size' => $size,
+                    'stored' => false, 'preview_state' => 'none']);
+
+                return $this->createVersion($ws, $user, $device, $path, $folder, $blob, null, $modifiedAt);
+            });
+        });
     }
 
     /** @throws InvalidArgumentException when the upload is unknown, expired or the bytes don't match */
@@ -269,6 +306,14 @@ class FileService
         if ($version && $version->file_id === $file->id && $version->id !== $file->current_version_id) {
             // Restoring an old version makes a new version with a copy of the old bytes.
             $old = $version->blob;
+            if (! $old->stored) { // "Direct only": devices that still hold those bytes hand them on
+                $blob = Blob::create(['workspace_id' => $ws->id, 'sha256' => $old->sha256, 'size' => $old->size,
+                    'stored' => false, 'preview_state' => 'none']);
+                $this->createVersion($ws, $user, null, $file->path, $file->folder, $blob, $version->mime, null);
+                Activity::record($ws, 'file.version_restored', $file->path, ['from' => $version->number], $user);
+
+                return;
+            }
             Quota::check($ws, $old->size);
             $this->place($ws, $file->path, fn (BlobStore $store, string $key) => $store->copy($old->key(), $key),
                 fn (Blob $blob) => $this->createVersion($ws, $user, null, $file->path, $file->folder, $blob, $version->mime, null),
@@ -308,14 +353,16 @@ class FileService
             $blob = $v->blob;
             $v->delete();
             if ($blob && ! FileVersion::where('blob_id', $blob->id)->exists()) { // old blobs could be shared
-                try {
-                    $store->delete($blob->key());
-                } catch (Throwable $e) {
-                    report($e);
+                if ($blob->stored) {
+                    try {
+                        $store->delete($blob->key());
+                    } catch (Throwable $e) {
+                        report($e);
+                    }
+                    $freed += $blob->size;
                 }
                 Storage::disk('local')->delete(array_filter([$blob->thumb_path, $blob->preview_path]));
                 $blob->delete();
-                $freed += $blob->size;
             }
         }
         Quota::add($ws, -$freed);
@@ -340,8 +387,12 @@ class FileService
         return ['files' => $files, 'bytes' => $bytes];
     }
 
+    /** @throws NotStored for a "Direct only" version: it exists on devices only */
     public function downloadLink(Workspace $ws, FileVersion $version, ?User $user = null, ?Device $device = null): string
     {
+        if (! $version->blob->stored) {
+            throw new NotStored;
+        }
         $link = StorageManager::for($ws)->downloadLink($version->blob->key(), $version->file->name, self::LINK_TTL);
         Transfers::down($ws, $user, $device, (int) $version->blob->size);
 
@@ -353,7 +404,7 @@ class FileService
     {
         $name = $version->file->name;
         $type = FileKind::inlineType(FileKind::of($version->mime, $name), $version->mime, $name);
-        if ($type === null) {
+        if ($type === null || ! $version->blob->stored) {
             return $this->downloadLink($ws, $version, $user);
         }
         $link = StorageManager::for($ws)->viewLink($version->blob->key(), $name, $type, self::LINK_TTL);

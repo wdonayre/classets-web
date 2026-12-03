@@ -48,7 +48,7 @@ class Quota
     /** Recount from the blobs table (fixes drift). Returns the new total. */
     public static function recount(Workspace $ws): int
     {
-        $total = (int) Blob::where('workspace_id', $ws->id)->sum('size');
+        $total = (int) Blob::where('workspace_id', $ws->id)->where('stored', true)->sum('size');
         $ws->forceFill(['bytes_used' => $total])->save();
 
         return $total;
@@ -59,11 +59,11 @@ class Quota
     {
         $current = (int) FileEntry::query()->where('files.workspace_id', $ws->id)->whereNull('files.trashed_at')
             ->join('file_versions', 'file_versions.id', '=', 'files.current_version_id')
-            ->join('blobs', 'blobs.id', '=', 'file_versions.blob_id')->sum('blobs.size');
+            ->join('blobs', 'blobs.id', '=', 'file_versions.blob_id')->where('blobs.stored', true)->sum('blobs.size');
         $trash = (int) FileEntry::query()->where('files.workspace_id', $ws->id)->whereNotNull('files.trashed_at')
             ->join('file_versions', 'file_versions.id', '=', 'files.current_version_id')
-            ->join('blobs', 'blobs.id', '=', 'file_versions.blob_id')->sum('blobs.size');
-        $total = (int) Blob::where('workspace_id', $ws->id)->sum('size');
+            ->join('blobs', 'blobs.id', '=', 'file_versions.blob_id')->where('blobs.stored', true)->sum('blobs.size');
+        $total = (int) Blob::where('workspace_id', $ws->id)->where('stored', true)->sum('size');
 
         return ['current' => $current, 'versions' => max(0, $total - $current - $trash), 'trash' => $trash, 'total' => $total];
     }

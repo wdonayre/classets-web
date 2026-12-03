@@ -18,6 +18,7 @@ use App\Storage\StorageNotSet;
 use App\Services\Conflict;
 use App\Services\FileService;
 use App\Services\Mismatch;
+use App\Services\NotStored;
 use App\Services\Paths;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -25,6 +26,8 @@ use InvalidArgumentException;
 
 class FilesController extends Controller
 {
+    private const ONLY_ON_DEVICES = 'This file is in a Direct only folder, so it lives on your devices only. Open it on a device that syncs this folder.';
+
     use CurrentWorkspace;
 
     public function __construct(private Access $access, private FileService $files) {}
@@ -155,9 +158,14 @@ class FilesController extends Controller
         $ws = $this->ws($r);
         $file = $version->file;
         abort_unless($file->workspace_id === $ws->id && $this->access->canView($r->user(), $file->folder), 404);
+        try {
+            $link = $this->files->downloadLink($ws, $version, $r->user());
+        } catch (NotStored) {
+            return back()->with('error', self::ONLY_ON_DEVICES);
+        }
         Activity::record($ws, 'file.downloaded', $file->path, ['version' => $version->number]);
 
-        return redirect()->away($this->files->downloadLink($ws, $version, $r->user()));
+        return redirect()->away($link);
     }
 
     /**
@@ -169,7 +177,11 @@ class FilesController extends Controller
         $ws = $this->ws($r);
         abort_unless($file->workspace_id === $ws->id && $file->current && $this->access->canView($r->user(), $file->folder), 404);
 
-        return redirect()->away($this->files->viewLink($ws, $file->current, $r->user()));
+        try {
+            return redirect()->away($this->files->viewLink($ws, $file->current, $r->user()));
+        } catch (NotStored) {
+            return back()->with('error', self::ONLY_ON_DEVICES);
+        }
     }
 
     public function trash(Request $r, FileEntry $file)

@@ -18,6 +18,7 @@ use App\Storage\StorageNotSet;
 use App\Services\Conflict;
 use App\Services\FileService;
 use App\Services\Mismatch;
+use App\Services\NotStored;
 use App\Services\Pairings;
 use App\Services\Paths;
 use Illuminate\Http\JsonResponse;
@@ -127,7 +128,7 @@ class SyncController extends Controller
             $out[] = $c->deleted
                 ? ['id' => $c->id, 'path' => $c->path, 'deleted' => true, 'version_id' => $c->version_id]
                 : ['id' => $c->id, 'path' => $c->path, 'deleted' => false, 'version_id' => $c->version_id,
-                    'sha256' => $v?->blob->sha256, 'size' => $v?->blob->size,
+                    'sha256' => $v?->blob->sha256, 'size' => $v?->blob->size, 'stored' => (bool) ($v?->blob->stored ?? true),
                     'modified_at' => $v?->modified_at?->toIso8601ZuluString()];
         }
 
@@ -155,8 +156,15 @@ class SyncController extends Controller
                     return response()->json(['error' => 'forbidden'], 403);
                 }
                 if ($folder->effectiveTravel() === 'direct_only') {
-                    return response()->json(['error' => 'direct_only'], 403); // never stored in the cloud
+                    // Never stored in the cloud: record the version, the bytes stay on devices.
+                    $v = $this->files->recordDirect($d->workspace, $d->user, $d, $data['path'], strtolower($data['sha256']),
+                        (int) $data['size'], $data['modified_at'] ?? null, $data['base_version_id'] ?? null);
+
+                    return response()->json(['action' => 'done', 'version_id' => $v->id, 'stored' => false]);
                 }
+            } elseif ($this->files->targetFolder($d->workspace, $d->user, Paths::clean($data['path']))->effectiveTravel() === 'direct_only') {
+                // A phone holds no synced copy to serve from, and the bytes may never reach the cloud.
+                return response()->json(['error' => 'direct_only'], 403);
             }
 
             return response()->json($this->files->intent($d->workspace, $d->user, $d, $data['path'], strtolower($data['sha256']),
@@ -201,7 +209,11 @@ class SyncController extends Controller
             return response()->json(['error' => 'forbidden'], 403);
         }
 
-        return response()->json(['url' => $this->files->downloadLink($d->workspace, $v, $d->user, $d), 'expires_in' => FileService::LINK_TTL]);
+        try {
+            return response()->json(['url' => $this->files->downloadLink($d->workspace, $v, $d->user, $d), 'expires_in' => FileService::LINK_TTL]);
+        } catch (NotStored) {
+            return response()->json(['error' => 'not_stored'], 409); // on devices only: fetch it directly
+        }
     }
 
     public function delete(Request $r): JsonResponse

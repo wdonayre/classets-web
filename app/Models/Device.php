@@ -12,7 +12,7 @@ class Device extends Model
     use HasUuids;
 
     protected $fillable = ['workspace_id', 'user_id', 'name', 'os', 'kind', 'app_version', 'public_key', 'token_hash',
-        'status', 'wipe_on_revoke', 'approved_by', 'last_seen_at', 'last_ip', 'stats'];
+        'status', 'wipe_on_revoke', 'approved_by', 'last_seen_at', 'last_ip', 'stats', 'direct'];
 
     protected $hidden = ['token_hash', 'public_key'];
 
@@ -22,6 +22,7 @@ class Device extends Model
             'wipe_on_revoke' => 'boolean',
             'last_seen_at' => 'datetime',
             'stats' => 'array',
+            'direct' => 'array',
         ];
     }
 

@@ -11,6 +11,7 @@ const LABEL: Record<string, string> = {
     'account.created': 'Created the account',
     'file.uploaded': 'Uploaded on the web',
     'file.uploaded_from_device': 'Uploaded from a device',
+    'file.moved_directly': 'Moved device to device',
     'file.downloaded': 'Downloaded',
     'file.trashed': 'Moved to Trash',
     'file.restored': 'Restored from Trash',

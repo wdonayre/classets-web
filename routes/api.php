@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\DirectController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Middleware\DeviceAuth;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,9 @@ Route::middleware([DeviceAuth::class, 'throttle:device'])->group(function () {
     Route::get('/files/versions/{versionId}/download', [SyncController::class, 'download'])->whereNumber('versionId');
     Route::post('/files/delete', [SyncController::class, 'delete']);
     Route::post('/heartbeat', [SyncController::class, 'heartbeat']);
+    Route::post('/direct/hello', [DirectController::class, 'hello']);
+    Route::post('/direct/ticket', [DirectController::class, 'ticket']);
+    Route::post('/direct/done', [DirectController::class, 'done']);
     Route::get('/browse', [SyncController::class, 'browse']);
     Route::get('/files/search', [SyncController::class, 'search']);
     Route::get('/pairings/pending', [SyncController::class, 'pendingPairings']);
