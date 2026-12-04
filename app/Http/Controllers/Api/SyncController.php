@@ -92,7 +92,7 @@ class SyncController extends Controller
         return response()->json([
             'device' => $d->only(['id', 'name', 'status', 'kind']),
             'user' => $d->user->only(['id', 'name', 'email']),
-            'workspace' => $d->workspace->only(['id', 'name']),
+            'workspace' => $d->workspace->only(['id', 'name', 'kind']),
             'role' => $d->user->roleIn($d->workspace),
         ]);
     }

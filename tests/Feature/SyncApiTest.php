@@ -151,6 +151,24 @@ class SyncApiTest extends TestCase
         $this->signed('POST', '/api/v1/heartbeat', ['pending_up' => 0, 'pending_down' => 0])->assertOk();
     }
 
+    public function test_device_makes_new_top_level_folders_but_not_loose_files(): void
+    {
+        $owner = $this->owner();
+        $this->pairAs($owner);
+
+        // A folder made on the computer (or a linked folder) becomes a Classets folder.
+        $this->signed('POST', '/api/v1/files/intent', [
+            'path' => 'Invoices/2026/a.pdf', 'sha256' => str_repeat('c', 64), 'size' => 1, 'base_version_id' => null,
+        ])->assertOk()->assertJsonPath('action', 'upload');
+        $paths = collect($this->signed('GET', '/api/v1/folders')->json('folders'))->pluck('path')->all();
+        $this->assertSame(['Invoices', 'Invoices/2026', 'My files'], $paths);
+
+        // A file sitting loose at the top has no folder to live in.
+        $this->signed('POST', '/api/v1/files/intent', [
+            'path' => 'loose.png', 'sha256' => str_repeat('d', 64), 'size' => 1, 'base_version_id' => null,
+        ])->assertStatus(422)->assertJsonPath('error', 'bad_path');
+    }
+
     public function test_bad_signature_and_revoked_device_are_refused(): void
     {
         $owner = $this->owner();
@@ -199,6 +217,10 @@ class SyncApiTest extends TestCase
         // View access is download-only.
         $this->signed('POST', '/api/v1/files/intent', [
             'path' => 'My files/x.txt', 'sha256' => str_repeat('b', 64), 'size' => 1, 'base_version_id' => null,
+        ])->assertStatus(403);
+        // Only owners and admins make new top-level folders.
+        $this->signed('POST', '/api/v1/files/intent', [
+            'path' => 'Grace stuff/x.txt', 'sha256' => str_repeat('b', 64), 'size' => 1, 'base_version_id' => null,
         ])->assertStatus(403);
     }
 

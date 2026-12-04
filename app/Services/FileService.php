@@ -53,7 +53,15 @@ class FileService
             $probe = Paths::parent($probe);
         }
         if (! $existing) {
-            throw new InvalidArgumentException('That folder does not exist.');
+            // A new top-level folder (from a device or a linked folder): owners and admins may
+            // make one, like "New folder" on the web.
+            if (! $user->canManage($ws)) {
+                throw new AccessDenied;
+            }
+            $folder = Paths::ensureFolder($ws, $dir);
+            Activity::record($ws, 'folder.created', $dir, [], $user);
+
+            return $folder;
         }
         if (! $this->access->canEdit($user, $existing)) {
             throw new AccessDenied;
